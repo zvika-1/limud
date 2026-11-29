@@ -310,3 +310,16 @@ button.cal-day:hover { outline: 2px solid var(--ink-2); outline-offset: 1px; }
 
 .credit { text-align: center; color: var(--ink-2); font-size: .9rem; padding: 18px 8px 8px; line-height: 1.7; }
 .credit-share { color: var(--primary); font-weight: 800; font-size: 1.05rem; margin-top: 2px; }
+
+/* רצועת חודשים לגלילה הצידה */
+.cal-months.cal-scroll { display: flex; gap: 18px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.cal-scroll::-webkit-scrollbar { display: none; }
+.cal-slide { flex: 0 0 100%; scroll-snap-align: start; min-width: 0; }
+@media (min-width: 600px) { :root:not([data-compact]) .cal-slide { flex-basis: calc(50% - 9px); } }
+:root[data-compact] .cal-months.cal-scroll { max-width: 290px; }
+.cal-hint { text-align: center; margin: 4px 0 0; }
+/* אנימציה קטנה במעבר יום בהחלקה */
+@keyframes swipeNext { from { transform: translateX(-24px); opacity: .4; } to { transform: none; opacity: 1; } }
+@keyframes swipePrev { from { transform: translateX(24px); opacity: .4; } to { transform: none; opacity: 1; } }
+.daybar.swipe-next { animation: swipeNext .2s ease-out; }
+.daybar.swipe-prev { animation: swipePrev .2s ease-out; }

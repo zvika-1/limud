@@ -110,6 +110,8 @@ group('תלמוד בבלי', [
 group('לימוד יומי לפי התאריך', [
   { id: 'tehillim-month', name: 'תהילים יומי – חלוקה חודשית', fixed: 'tehillim-month', allDays: true },
   { id: 'tehillim-week', name: 'תהילים יומי – חלוקה שבועית', fixed: 'tehillim-week', allDays: true },
+  { id: 'chumash-rashi', name: 'חומש ורש״י (לפי עליות, ימי השבוע)', fixed: 'chumash-rashi', allDays: true },
+  { id: 'shnayim-mikra', name: 'שניים מקרא ואחד תרגום (בימי שישי)', fixed: 'shnayim-mikra', fridayOnly: true },
   { id: 'ohr-hachaim', name: 'אור החיים על הפרשה (לפי עליות)', fixed: 'ohr-hachaim', allDays: true },
   { id: 'chok', name: 'חוק לישראל (לפי הפרשה וימי השבוע)', fixed: 'chok', allDays: true },
 ]);

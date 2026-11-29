@@ -35,6 +35,8 @@ export const FIXED_TYPES = {
   'tehillim-month': { usesParsha: false },
   'tehillim-week': { usesParsha: false },
   'ohr-hachaim': { usesParsha: true },
+  'chumash-rashi': { usesParsha: true },
+  'shnayim-mikra': { usesParsha: true },
   chok: { usesParsha: true },
 };
 
@@ -54,6 +56,18 @@ export function fixedLabel(t, ds) {
     case 'ohr-hachaim': {
       const p = parshaForDate(ds, t.region);
       return p && `פרשת ${p.name} – ${ORD[w]} (${aliyaRef(p.aliyot[w])})`;
+    }
+    case 'chumash-rashi': {
+      const p = parshaForDate(ds, t.region);
+      return p && `פרשת ${p.name} – ${ORD[w]} (${aliyaRef(p.aliyot[w])})`;
+    }
+    case 'shnayim-mikra': {
+      // שניים מקרא ואחד תרגום — כל הפרשה (מתחילת העליה הראשונה עד סוף השביעית)
+      const p = parshaForDate(ds, t.region);
+      if (!p) return null;
+      const first = p.aliyot[0];
+      const last = p.aliyot[6];
+      return `פרשת ${p.name} (${aliyaRef([first[0], first[1], last[2]])})`;
     }
     case 'chok': {
       const p = parshaForDate(ds, t.region);

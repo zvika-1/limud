@@ -201,7 +201,41 @@ function checkNewDay() {
 
 // ---------------- ציור המסך ----------------
 
+/** גלילת רצועת החודשים כך שהחודש המבוקש יהיה בהתחלה (מימין) */
+function scrollToMonth(slide, smooth) {
+  const box = slide.parentElement;
+  const delta = slide.getBoundingClientRect().right - box.getBoundingClientRect().right;
+  box.scrollBy({ left: delta, behavior: smooth ? 'smooth' : 'auto' });
+}
+
+function afterRender() {
+  const box = document.querySelector('.cal-scroll');
+  if (!box) return;
+  const slide = box.querySelector(`.cal-slide[data-month="${state.calStart}"]`);
+  if (slide) scrollToMonth(slide, false);
+  let timer;
+  box.addEventListener('scroll', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      // החודש שהכי קרוב לתחילת הרצועה (מימין) הוא החודש "הנוכחי" בתצוגה
+      const right = box.getBoundingClientRect().right;
+      let best = null;
+      let bestDist = Infinity;
+      box.querySelectorAll('.cal-slide').forEach((el) => {
+        const d = Math.abs(el.getBoundingClientRect().right - right);
+        if (d < bestDist) { bestDist = d; best = el; }
+      });
+      if (best) state.calStart = best.dataset.month;
+    }, 120);
+  }, { passive: true });
+}
+
 function render() {
+  renderInner();
+  afterRender();
+}
+
+function renderInner() {
   if (!state.authReady) {
     $app.innerHTML = '<div class="center-box"><div class="spinner"></div></div>';
     return;
@@ -655,12 +689,14 @@ function editView() {
 const FIXED_HELP = {
   'tehillim-month': 'כל יום לפי היום בחודש העברי (א׳: פרקים א׳–ט׳ … ל׳: פרקים קמ״ה–ק״נ). בחודש של 29 יום, ביום כ״ט אומרים גם את של ל׳.',
   'tehillim-week': 'כל יום לפי היום בשבוע: ראשון א׳–כ״ט, שני ל׳–נ׳, שלישי נ״א–ע״ב, רביעי ע״ג–פ״ט, חמישי צ׳–ק״ו, שישי ק״ז–קי״ט, שבת ק״כ–ק״נ.',
+  'chumash-rashi': 'חומש עם פירוש רש״י, כל יום עליה אחת מפרשת השבוע: ראשון בראשון, שני בשני … ושביעי בשבת. בשבוע שהשבת שלו חג, לומדים את הפרשה הבאה.',
+  'shnayim-mikra': 'כל הפרשה של השבוע, שניים מקרא ואחד תרגום, בימי שישי. אפשר להוסיף ימים נוספים בבחירת ימי הלימוד.',
   'ohr-hachaim': 'כל יום עליה אחת מפרשת השבוע: ראשון בראשון, שני בשני … ושביעי בשבת. בשבוע שהשבת שלו חג, לומדים את הפרשה הבאה.',
   chok: 'כל יום לפי פרשת השבוע ויום השבוע, כמו שמסודר בספר חוק לישראל. למשל: וישלח – יום א׳, וישלח – יום ב׳ … וישלח – יום שבת.',
 };
 
 function fixedFormView(d, presetOptions) {
-  const usesParsha = d.fixed === 'ohr-hachaim' || d.fixed === 'chok';
+  const usesParsha = ['ohr-hachaim', 'chok', 'chumash-rashi', 'shnayim-mikra'].includes(d.fixed);
   return `<div class="page-head"><h2>${d._isNew ? 'הוספת ספר / לימוד' : 'עריכת ' + esc(d.name)}</h2></div>
   <form class="form" id="track-form" autocomplete="off">
     <label class="field"><span>בחירת ספר</span>
@@ -711,7 +747,8 @@ function applyPreset(d, id) {
   if (p?.fixed) {
     Object.assign(d, {
       name: p.name, fixed: p.fixed, mode: 'calendar', parts: [], unitType: 'other', unitLabel: 'יום', unitPlural: 'ימים',
-      perDay: 1, days: [true, true, true, true, true, true, true], holidays: 'none', region: d.region || 'israel',
+      perDay: 1, days: p.fridayOnly ? [false, false, false, false, false, true, false] : [true, true, true, true, true, true, true],
+      holidays: 'none', region: d.region || 'israel',
     });
     delete d.picked;
     return;
@@ -924,18 +961,21 @@ function calendarView(tracks) {
   const signup = signupDate(tracks);
   const first = monthStart(signup);
   const cur = monthStart(state.today);
-  if (!state.calStart) state.calStart = cur;
-  const ms = state.calStart;
+  const last = addMonths(cur, 1); // גם החודש הבא, כדי לראות קדימה
+  if (!state.calStart || state.calStart < first || state.calStart > last) state.calStart = cur;
+  // כל החודשים מאז ההרשמה, ברצועה שגוללים בה הצידה
+  const months = [];
+  for (let m = first; m <= last; m = addMonths(m, 1)) months.push(m);
   return `<section class="cal-box">
     <div class="cal-head">
-      <button class="icon-btn" data-act="cal" data-delta="-1" ${ms <= first ? 'disabled' : ''} title="חודשים קודמים" aria-label="חודשים קודמים">→</button>
+      <button class="icon-btn" data-act="cal" data-delta="-1" title="חודש קודם" aria-label="חודש קודם">→</button>
       <h3 class="section-title" style="margin:8px 0">לוח מעקב</h3>
-      <button class="icon-btn" data-act="cal" data-delta="1" ${ms >= (isCompact() ? addMonths(cur, 1) : cur) ? 'disabled' : ''} title="חודשים הבאים" aria-label="חודשים הבאים">←</button>
+      <button class="icon-btn" data-act="cal" data-delta="1" title="חודש הבא" aria-label="חודש הבא">←</button>
     </div>
-    <div class="cal-months">
-      ${monthView(tracks, ms, signup)}
-      ${isCompact() ? '' : monthView(tracks, addMonths(ms, 1), signup)}
+    <div class="cal-months cal-scroll">
+      ${months.map((m) => `<div class="cal-slide" data-month="${m}">${monthView(tracks, m, signup)}</div>`).join('')}
     </div>
+    ${months.length > 1 ? '<p class="muted small cal-hint">אפשר לגלול הצידה כדי לעבור בין החודשים</p>' : ''}
     <div class="legend">
       <span><i class="cal-day done"></i>הושלם</span>
       <span><i class="cal-day most"></i>רוב</span>
@@ -1122,10 +1162,11 @@ $app.addEventListener('click', (e) => {
       if (state.openStats.has(id)) state.openStats.delete(id); else state.openStats.add(id);
       render();
       break;
-    case 'cal':
-      state.calStart = addMonths(state.calStart, Number(el.dataset.delta));
-      render();
+    case 'cal': {
+      const target = document.querySelector(`.cal-slide[data-month="${addMonths(state.calStart, Number(el.dataset.delta))}"]`);
+      if (target) scrollToMonth(target, true);
       break;
+    }
     case 'toggle-missed': state.showMissed = !state.showMissed; render(); break;
     case 'toggle': {
       const p = portionFor(t, state.date);
@@ -1185,6 +1226,26 @@ $app.addEventListener('click', (e) => {
     default: break;
   }
 });
+
+let touchStart = null;
+$app.addEventListener('touchstart', (e) => {
+  if (state.view !== 'today' || e.touches.length !== 1 || e.target.closest('input, select, textarea, .stepper')) { touchStart = null; return; }
+  touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
+}, { passive: true });
+$app.addEventListener('touchend', (e) => {
+  if (!touchStart || state.view !== 'today') return;
+  const dx = e.changedTouches[0].clientX - touchStart.x;
+  const dy = e.changedTouches[0].clientY - touchStart.y;
+  const fast = Date.now() - touchStart.t < 800;
+  touchStart = null;
+  if (!fast || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+  // בעברית (מימין לשמאל): החלקה ימינה = היום הבא, החלקה שמאלה = היום הקודם
+  const nd = addDays(state.date, dx > 0 ? 1 : -1);
+  if (nd > addDays(state.today, MAX_AHEAD)) return;
+  state.date = nd;
+  render();
+  document.querySelector('.daybar')?.classList.add(dx > 0 ? 'swipe-next' : 'swipe-prev');
+}, { passive: true });
 
 $app.addEventListener('input', (e) => {
   const el = e.target;
