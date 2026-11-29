@@ -323,3 +323,83 @@ button.cal-day:hover { outline: 2px solid var(--ink-2); outline-offset: 1px; }
 @keyframes swipePrev { from { transform: translateX(24px); opacity: .4; } to { transform: none; opacity: 1; } }
 .daybar.swipe-next { animation: swipeNext .2s ease-out; }
 .daybar.swipe-prev { animation: swipePrev .2s ease-out; }
+
+/* =====================================================================
+   ערכות נושא: "ישן" (classic) ו"למדני" (scholarly).
+   ברירת המחדל היא העיצוב הרגיל (ואז אפשר לבחור צבע).
+   ===================================================================== */
+@font-face { font-family: 'David Libre'; font-weight: 400; font-display: swap; src: url(../vendor/fonts/david-libre-hebrew-400-normal.woff2) format('woff2'); unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
+@font-face { font-family: 'David Libre'; font-weight: 700; font-display: swap; src: url(../vendor/fonts/david-libre-hebrew-700-normal.woff2) format('woff2'); unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
+@font-face { font-family: 'David Libre'; font-weight: 400; font-display: swap; src: url(../vendor/fonts/david-libre-latin-400-normal.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F, U+2190-21FF; }
+@font-face { font-family: 'David Libre'; font-weight: 700; font-display: swap; src: url(../vendor/fonts/david-libre-latin-700-normal.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F, U+2190-21FF; }
+@font-face { font-family: 'Frank Ruhl Libre'; font-weight: 400; font-display: swap; src: url(../vendor/fonts/frank-ruhl-libre-hebrew-400-normal.woff2) format('woff2'); unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
+@font-face { font-family: 'Frank Ruhl Libre'; font-weight: 700; font-display: swap; src: url(../vendor/fonts/frank-ruhl-libre-hebrew-700-normal.woff2) format('woff2'); unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
+@font-face { font-family: 'Frank Ruhl Libre'; font-weight: 400; font-display: swap; src: url(../vendor/fonts/frank-ruhl-libre-latin-400-normal.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F, U+2190-21FF; }
+@font-face { font-family: 'Frank Ruhl Libre'; font-weight: 700; font-display: swap; src: url(../vendor/fonts/frank-ruhl-libre-latin-700-normal.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F, U+2190-21FF; }
+
+/* ---- סגנון ישן: נייר קלף, דיו חום, גופן דוד ---- */
+:root[data-style="classic"] {
+  --bg: #efe4cc; --surface: #fbf4e3; --tint: #f3e6c8;
+  --ink: #3a2715; --ink-2: #5e4630; --muted: #8a7357; --line: #d9c7a0;
+  --primary: #7b4a1f; --primary-ink: #fff8ea;
+  --header-bg: #e3d0a6; --header-ink: #4a2f14;
+  --accent: #5f7f3e; --accent-soft: #e9edd3;
+  --cal-future: #e9dfc8; --cal-missed: #e8b9a5; --cal-partial: #efd9a4; --cal-most: #d9a548; --cal-done: #6f8f4a;
+  --radius: 6px; --shadow: 0 1px 0 rgba(90, 60, 20, .18);
+}
+:root[data-style="classic"] body {
+  font-family: 'David Libre', 'David', 'Times New Roman', serif; font-size: 17px;
+  background-color: var(--bg);
+  background-image: radial-gradient(circle at 20% 10%, rgba(255, 250, 235, .7), transparent 45%),
+    radial-gradient(circle at 85% 80%, rgba(190, 160, 110, .18), transparent 50%);
+  background-attachment: fixed;
+}
+:root[data-style="classic"] .topbar { border-bottom: 3px double #a07a45; }
+:root[data-style="classic"] .topbar h1 { font-size: 1.35rem; letter-spacing: .5px; }
+:root[data-style="classic"] .card, :root[data-style="classic"] .summary, :root[data-style="classic"] .tile,
+:root[data-style="classic"] .cal-box, :root[data-style="classic"] .form, :root[data-style="classic"] .missed {
+  border: 1px solid var(--line);
+}
+:root[data-style="classic"] .page-head h2, :root[data-style="classic"] .section-title { color: var(--header-ink); }
+:root[data-style="classic"] .page-head h2::before { content: '❦ '; color: #a07a45; }
+:root[data-style="classic"] .tabs { background: #f3e6c8; border-top: 3px double #c4a676; }
+:root[data-style="classic"] .btn, :root[data-style="classic"] .check { border-radius: 4px; }
+:root[data-style="classic"] .cal-day { border-radius: 3px; }
+
+/* ---- סגנון למדני: דף גמרא, כריכה בורדו עם זהב, גופן פרנק רוהל ---- */
+:root[data-style="scholarly"] {
+  --bg: #f6efdf; --surface: #fffdf6; --tint: #f4e9cf;
+  --ink: #1f1a14; --ink-2: #4a3f33; --muted: #86786a; --line: #e0cfa3;
+  --primary: #6b1f24; --primary-ink: #fbf3dc;
+  --header-bg: #5b1a1f; --header-ink: #ecd38f;
+  --accent: #4e7a45; --accent-soft: #e7efdc;
+  --cal-future: #ece4d2; --cal-missed: #ebbdb4; --cal-partial: #ecdcab; --cal-most: #cfa24c; --cal-done: #5f8f56;
+  --radius: 4px; --shadow: 0 1px 2px rgba(60, 30, 10, .12);
+}
+:root[data-style="scholarly"] body { font-family: 'Frank Ruhl Libre', 'Frank Ruehl CLM', 'Times New Roman', serif; font-size: 17px; }
+:root[data-style="scholarly"] .topbar { border-bottom: 3px solid #c9a24a; box-shadow: 0 2px 0 #8a6a2a; }
+:root[data-style="scholarly"] .topbar h1 { font-size: 1.35rem; letter-spacing: .5px; }
+:root[data-style="scholarly"] .card, :root[data-style="scholarly"] .summary, :root[data-style="scholarly"] .tile,
+:root[data-style="scholarly"] .cal-box, :root[data-style="scholarly"] .form, :root[data-style="scholarly"] .missed {
+  border: 1px solid var(--line);
+  box-shadow: inset 0 0 0 3px var(--surface), inset 0 0 0 4px #efe3c2, var(--shadow); /* מסגרת כפולה כמו בספר */
+}
+:root[data-style="scholarly"] .page-head h2 { color: var(--primary); }
+:root[data-style="scholarly"] .page-head h2::before { content: '✦ '; color: #c9a24a; }
+:root[data-style="scholarly"] .section-title { color: var(--primary); border-bottom: 1px solid #e0cfa3; padding-bottom: 4px; }
+:root[data-style="scholarly"] .range { color: var(--primary); }
+:root[data-style="scholarly"] .tabs { background: #5b1a1f; border-top: 2px solid #c9a24a; }
+:root[data-style="scholarly"] .tab { color: #d9c08a; }
+:root[data-style="scholarly"] .tab.active { color: #fff3cf; }
+:root[data-style="scholarly"] .btn, :root[data-style="scholarly"] .check { border-radius: 3px; }
+:root[data-style="scholarly"] .cal-day { border-radius: 2px; }
+:root[data-style="scholarly"] .cal-day.today { outline-color: #c9a24a; }
+
+/* בחירת ערכת נושא בהגדרות */
+.styles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.style-btn { border: 2px solid var(--line); border-radius: 10px; padding: 0; overflow: hidden; cursor: pointer; background: var(--surface); text-align: center; }
+.style-btn.active { border-color: var(--primary); }
+.style-btn .pv { height: 54px; display: flex; flex-direction: column; }
+.style-btn .pv b { height: 16px; display: block; }
+.style-btn .pv span { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 1.05rem; }
+.style-btn .nm { display: block; padding: 4px; font-size: .85rem; font-weight: 600; color: var(--ink); }

@@ -57,6 +57,22 @@ function applyTheme(id) {
 }
 applyTheme(currentTheme());
 
+// ערכות נושא (סגנון כללי). ב"רגיל" אפשר לבחור צבע; לסגנונות האחרים יש צבעים משלהם
+const STYLES = [
+  ['default', 'רגיל', 'system-ui, sans-serif', '#dcebfa', '#f5f9fe', '#1b3d63'],
+  ['classic', 'ישן', "'David Libre', serif", '#e3d0a6', '#fbf4e3', '#4a2f14'],
+  ['scholarly', 'למדני', "'Frank Ruhl Libre', serif", '#5b1a1f', '#fffdf6', '#6b1f24'],
+];
+const currentStyle = () => localStorage.getItem('limud-style') || 'default';
+function applyStyle() {
+  const st = currentStyle();
+  if (st === 'default') { delete document.documentElement.dataset.style; applyTheme(currentTheme()); return; }
+  document.documentElement.dataset.style = st;
+  const s = STYLES.find((x) => x[0] === st);
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', s[3]);
+}
+applyStyle();
+
 // תצוגה מוקטנת (למסכים קטנים)
 const isCompact = () => localStorage.getItem('limud-compact') === '1';
 function applyCompact() {
@@ -1013,12 +1029,20 @@ function settingsView() {
     </form>
   </section>`}
   <section class="card col">
+    <h3>ערכת נושא</h3>
+    <div class="styles">
+      ${STYLES.map(([id, name, font, head, page, ink]) => `<button class="style-btn ${currentStyle() === id ? 'active' : ''}" data-act="style" data-style="${id}">
+        <span class="pv" style="background:${page}"><b style="background:${head}"></b><span style="font-family:${font};color:${ink}">אבגד</span></span>
+        <span class="nm">${name}</span></button>`).join('')}
+    </div>
+  </section>
+  ${currentStyle() !== 'default' ? '' : `<section class="card col">
     <h3>צבע האפליקציה</h3>
     <div class="themes">
       ${THEMES.map(([id, name, c1, c2]) => `<button class="theme-btn ${currentTheme() === id ? 'active' : ''}" data-act="theme" data-theme="${id}">
         <i style="background:linear-gradient(135deg, ${c2} 50%, ${c1} 50%)"></i>${name}</button>`).join('')}
     </div>
-  </section>
+  </section>`}
   <section class="card col">
     <h3>תצוגה</h3>
     <label class="check-field"><input type="checkbox" data-act-change="compact" ${isCompact() ? 'checked' : ''}>
@@ -1157,6 +1181,11 @@ $app.addEventListener('click', (e) => {
         state.requests.list = state.requests.list.filter((r) => r.id !== id);
         render();
       });
+      break;
+    case 'style':
+      localStorage.setItem('limud-style', el.dataset.style);
+      applyStyle();
+      render();
       break;
     case 'theme':
       localStorage.setItem('limud-theme', el.dataset.theme);
