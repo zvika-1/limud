@@ -62,6 +62,7 @@ const STYLES = [
   ['default', 'רגיל', 'system-ui, sans-serif', '#dcebfa', '#f5f9fe', '#1b3d63'],
   ['classic', 'ישן', "'David Libre', serif", '#e3d0a6', '#fbf4e3', '#4a2f14'],
   ['scholarly', 'למדני', "'Frank Ruhl Libre', serif", '#5b1a1f', '#fffdf6', '#6b1f24'],
+  ['modern', 'חדשני', "'Heebo', sans-serif", 'linear-gradient(120deg,#5b4bdb,#8b5cf6,#06b6d4)', '#f6f5ff', '#5b4bdb'],
 ];
 const currentStyle = () => localStorage.getItem('limud-style') || 'default';
 function applyStyle() {
@@ -69,7 +70,7 @@ function applyStyle() {
   if (st === 'default') { delete document.documentElement.dataset.style; applyTheme(currentTheme()); return; }
   document.documentElement.dataset.style = st;
   const s = STYLES.find((x) => x[0] === st);
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', s[3]);
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', s[3].startsWith('linear') ? '#5b4bdb' : s[3]);
 }
 applyStyle();
 
