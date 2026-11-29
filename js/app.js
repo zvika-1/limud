@@ -1023,6 +1023,11 @@ function settingsView() {
     <h3>תצוגה</h3>
     <label class="check-field"><input type="checkbox" data-act-change="compact" ${isCompact() ? 'checked' : ''}>
       <span><b>תצוגה מוקטנת</b>: כתב וכפתורים קטנים יותר, ולוח מעקב של חודש אחד, כדי שיותר ייכנס במסך.</span></label>
+    <label class="field narrow" style="margin-top:10px"><span>החלקה במסך היום</span>
+      <select data-act-change="swipe">
+        <option value="0" ${!swipeReversed() ? 'selected' : ''}>החלקה ימינה = היום הבא</option>
+        <option value="1" ${swipeReversed() ? 'selected' : ''}>החלקה שמאלה = היום הבא</option>
+      </select></label>
   </section>
   <section class="card col">
     <h3>גיבוי</h3>
@@ -1227,6 +1232,7 @@ $app.addEventListener('click', (e) => {
   }
 });
 
+const swipeReversed = () => localStorage.getItem('limud-swipe-rev') === '1';
 let touchStart = null;
 $app.addEventListener('touchstart', (e) => {
   if (state.view !== 'today' || e.touches.length !== 1 || e.target.closest('input, select, textarea, .stepper')) { touchStart = null; return; }
@@ -1239,8 +1245,9 @@ $app.addEventListener('touchend', (e) => {
   const fast = Date.now() - touchStart.t < 800;
   touchStart = null;
   if (!fast || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-  // בעברית (מימין לשמאל): החלקה ימינה = היום הבא, החלקה שמאלה = היום הקודם
-  const nd = addDays(state.date, dx > 0 ? 1 : -1);
+  // ברירת מחדל (מימין לשמאל): החלקה ימינה = היום הבא. אפשר להפוך בהגדרות
+  const forward = swipeReversed() ? dx < 0 : dx > 0;
+  const nd = addDays(state.date, forward ? 1 : -1);
   if (nd > addDays(state.today, MAX_AHEAD)) return;
   state.date = nd;
   render();
@@ -1256,6 +1263,11 @@ $app.addEventListener('input', (e) => {
 
 $app.addEventListener('change', (e) => {
   const el = e.target;
+  if (el.dataset.actChange === 'swipe') {
+    localStorage.setItem('limud-swipe-rev', el.value);
+    toast('נשמר ✓');
+    return;
+  }
   if (el.dataset.actChange === 'compact') {
     localStorage.setItem('limud-compact', el.checked ? '1' : '0');
     applyCompact();

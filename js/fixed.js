@@ -62,12 +62,9 @@ export function fixedLabel(t, ds) {
       return p && `פרשת ${p.name} – ${ORD[w]} (${aliyaRef(p.aliyot[w])})`;
     }
     case 'shnayim-mikra': {
-      // שניים מקרא ואחד תרגום — כל הפרשה (מתחילת העליה הראשונה עד סוף השביעית)
+      // שניים מקרא ואחד תרגום — כל הפרשה של השבוע
       const p = parshaForDate(ds, t.region);
-      if (!p) return null;
-      const first = p.aliyot[0];
-      const last = p.aliyot[6];
-      return `פרשת ${p.name} (${aliyaRef([first[0], first[1], last[2]])})`;
+      return p && `2 מקרא פרשת ${p.name}`;
     }
     case 'chok': {
       const p = parshaForDate(ds, t.region);
