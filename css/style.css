@@ -49,7 +49,14 @@ main { padding: 12px 16px 24px; }
   padding: 14px 16px; background: var(--header-bg); color: var(--header-ink);
   position: sticky; top: 0; z-index: 5;
 }
-.topbar h1 { font-size: 1.2rem; margin: 0; }
+.topbar h1 { font-size: 1.2rem; margin: 0; flex: 1; }
+.sync-btn {
+  width: 36px; height: 36px; border-radius: 50%; border: 1px solid currentColor; background: transparent; color: inherit;
+  font-size: 1.25rem; line-height: 1; cursor: pointer; margin-inline-start: 8px; opacity: .85; display: flex; align-items: center; justify-content: center;
+}
+.sync-btn:hover { opacity: 1; }
+.sync-btn.spin { animation: spin 1s linear infinite; }
+.topbar .avatar { margin-inline-start: 8px; }
 .avatar { width: 32px; height: 32px; border-radius: 50%; }
 .offline-banner { background: #3b4450; color: #fff; padding: 6px 16px; font-size: .85rem; text-align: center; }
 .demo-banner { background: #fff4d6; color: #6b5100; padding: 6px 16px; font-size: .85rem; text-align: center; }
@@ -263,6 +270,7 @@ button.cal-day:hover { outline: 2px solid var(--ink-2); outline-offset: 1px; }
 :root[data-compact] .topbar { padding: 8px 12px; }
 :root[data-compact] .topbar h1 { font-size: 1rem; }
 :root[data-compact] .avatar { width: 26px; height: 26px; }
+:root[data-compact] .sync-btn { width: 30px; height: 30px; font-size: 1.05rem; }
 :root[data-compact] .daybar { margin: 0 0 8px; }
 :root[data-compact] .daybar-title strong { font-size: 1rem; }
 :root[data-compact] .daybar-title span { font-size: .8rem; }

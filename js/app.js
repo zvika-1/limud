@@ -268,6 +268,7 @@ function renderInner() {
   $app.innerHTML = `
     <header class="topbar">
       <h1>📖 הלימוד היומי שלי</h1>
+      <button class="sync-btn ${state.syncing ? 'spin' : ''}" data-act="sync" title="סנכרון עם המכשירים האחרים" aria-label="סנכרון">⟳</button>
       ${state.user?.photoURL ? `<img class="avatar" src="${esc(state.user.photoURL)}" alt="" referrerpolicy="no-referrer">` : ''}
     </header>
     ${!state.online && !state.demo ? '<div class="offline-banner">📴 אין חיבור לאינטרנט. אפשר להמשיך לסמן, והסימונים יסונכרנו כשהחיבור יחזור.</div>' : ''}
@@ -1188,6 +1189,18 @@ $app.addEventListener('click', (e) => {
       applyStyle();
       render();
       break;
+    case 'sync': {
+      if (state.syncing || !state.store) break;
+      state.syncing = true;
+      render();
+      state.store.refresh().then((ok) => {
+        state.syncing = false;
+        state.today = todayStr();
+        render();
+        toast(ok ? 'הנתונים מסונכרנים ✓' : 'אין חיבור לאינטרנט. הסימונים יסונכרנו כשהחיבור יחזור');
+      });
+      break;
+    }
     case 'theme':
       localStorage.setItem('limud-theme', el.dataset.theme);
       applyTheme(el.dataset.theme);

@@ -38,6 +38,7 @@ export class LocalStore {
     }
     this._write(all);
   }
+  async refresh() { this._write(this._read()); return true; }
   async replaceAll(tracks) {
     const all = {};
     tracks.forEach((t) => { all[t.id] = t; });
@@ -73,6 +74,22 @@ export class CloudStore {
     const args = [`log.${ds}`, amount || del];
     if (markTime !== undefined) args.push(`markedAt.${ds}`, markTime || del);
     this._bg(this.fs.updateDoc(this.fs.doc(this.col, id), ...args));
+  }
+  /**
+   * סנכרון ידני: מתחבר מחדש לשרת, שולח סימונים שעוד לא נשלחו, ומושך את הנתונים העדכניים.
+   * מחזיר true אם הסנכרון הצליח מול השרת, false אם אין חיבור.
+   */
+  async refresh() {
+    const timeout = (ms) => new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms));
+    try {
+      await this.fs.disableNetwork(this.db);
+      await this.fs.enableNetwork(this.db);
+      await Promise.race([this.fs.waitForPendingWrites(this.db), timeout(8000)]);
+      await Promise.race([this.fs.getDocsFromServer(this.col), timeout(8000)]);
+      return true;
+    } catch {
+      return false;
+    }
   }
   async replaceAll(tracks) {
     const snap = await this.fs.getDocs(this.col);
