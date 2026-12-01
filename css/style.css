@@ -56,6 +56,9 @@ main { padding: 12px 16px 24px; }
 }
 .sync-btn:hover { opacity: 1; }
 .sync-btn.spin { animation: spin 1s linear infinite; }
+/* נקודה קטנה על הכפתור: יש סימונים שעוד לא נשלחו לשרת */
+.sync-btn { position: relative; }
+.sync-btn.pending::after { content: ''; position: absolute; top: 1px; left: 1px; width: 9px; height: 9px; border-radius: 50%; background: #f59e0b; border: 2px solid var(--header-bg); }
 .topbar .avatar { margin-inline-start: 8px; }
 .avatar { width: 32px; height: 32px; border-radius: 50%; }
 .offline-banner { background: #3b4450; color: #fff; padding: 6px 16px; font-size: .85rem; text-align: center; }

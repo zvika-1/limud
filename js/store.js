@@ -39,6 +39,7 @@ export class LocalStore {
     this._write(all);
   }
   async refresh() { this._write(this._read()); return true; }
+  async flush() { return true; }
   async replaceAll(tracks) {
     const all = {};
     tracks.forEach((t) => { all[t.id] = t; });
@@ -86,6 +87,16 @@ export class CloudStore {
       await this.fs.enableNetwork(this.db);
       await Promise.race([this.fs.waitForPendingWrites(this.db), timeout(8000)]);
       await Promise.race([this.fs.getDocsFromServer(this.col), timeout(8000)]);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  /** וידוא שכל הסימונים שנעשו כאן הגיעו לשרת (בלי להתחבר מחדש). true = הכול נשלח */
+  async flush() {
+    if (!navigator.onLine) return false;
+    try {
+      await Promise.race([this.fs.waitForPendingWrites(this.db), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 15000))]);
       return true;
     } catch {
       return false;

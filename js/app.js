@@ -199,8 +199,39 @@ async function start() {
   if (!isNative && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
+/**
+ * שליחה מרוכזת לשרת: 5 שניות אחרי הסימון האחרון (כך שכמה סימונים ברצף נשלחים ביחד),
+ * מוודאים שהכול הגיע לשרת, כדי שיופיע במכשירים האחרים.
+ */
+let syncTimer = null;
+function scheduleSync() {
+  clearTimeout(syncTimer);
+  state.syncPending = true;
+  document.querySelector('.sync-btn')?.classList.add('pending');
+  syncTimer = setTimeout(async () => {
+    if (!state.store) return;
+    state.syncing = true;
+    document.querySelector('.sync-btn')?.classList.add('spin');
+    const ok = await state.store.flush();
+    state.syncing = false;
+    state.syncPending = !ok;
+    const btn = document.querySelector('.sync-btn');
+    btn?.classList.remove('spin');
+    if (ok) btn?.classList.remove('pending');
+  }, 5000);
+}
+
+// כל שינוי בנתונים (סימון, הוספה, עריכה, מחיקה) מפעיל את השליחה המרוכזת
+function wrapStore(store) {
+  for (const m of ['setLog', 'saveTrack', 'deleteTrack', 'replaceAll']) {
+    const orig = store[m].bind(store);
+    store[m] = async (...args) => { const r = await orig(...args); scheduleSync(); return r; };
+  }
+  return store;
+}
+
 function connectStore(store) {
-  state.store = store;
+  state.store = wrapStore(store);
   state.unsubscribe = store.subscribe(
     (tracks) => { state.tracks = tracks; state.loaded = true; render(); },
     (err) => toast('שגיאה בטעינת הנתונים: ' + err.message),
@@ -268,7 +299,7 @@ function renderInner() {
   $app.innerHTML = `
     <header class="topbar">
       <h1>📖 הלימוד היומי שלי</h1>
-      <button class="sync-btn ${state.syncing ? 'spin' : ''}" data-act="sync" title="סנכרון עם המכשירים האחרים" aria-label="סנכרון">⟳</button>
+      <button class="sync-btn ${state.syncing ? 'spin' : ''} ${state.syncPending ? 'pending' : ''}" data-act="sync" title="סנכרון עם המכשירים האחרים" aria-label="סנכרון">⟳</button>
       ${state.user?.photoURL ? `<img class="avatar" src="${esc(state.user.photoURL)}" alt="" referrerpolicy="no-referrer">` : ''}
     </header>
     ${!state.online && !state.demo ? '<div class="offline-banner">📴 אין חיבור לאינטרנט. אפשר להמשיך לסמן, והסימונים יסונכרנו כשהחיבור יחזור.</div>' : ''}
@@ -1193,8 +1224,10 @@ $app.addEventListener('click', (e) => {
       if (state.syncing || !state.store) break;
       state.syncing = true;
       render();
+      clearTimeout(syncTimer);
       state.store.refresh().then((ok) => {
         state.syncing = false;
+        state.syncPending = !ok;
         state.today = todayStr();
         render();
         toast(ok ? 'הנתונים מסונכרנים ✓' : 'אין חיבור לאינטרנט. הסימונים יסונכרנו כשהחיבור יחזור');
