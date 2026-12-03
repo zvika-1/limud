@@ -225,15 +225,83 @@ function scheduleSync() {
 function wrapStore(store) {
   for (const m of ['setLog', 'saveTrack', 'deleteTrack', 'replaceAll']) {
     const orig = store[m].bind(store);
-    store[m] = async (...args) => { const r = await orig(...args); scheduleSync(); return r; };
+    store[m] = async (...args) => { const r = await orig(...args); scheduleSync(); scheduleReminders(); return r; };
   }
   return store;
+}
+
+// ---------------- תזכורות (אנדרואיד) ----------------
+
+let remindersMod = null;
+const loadReminders = async () => (remindersMod ??= await import('./reminders.js'));
+
+/** מתזמן מחדש את התזכורות (שנייה וחצי אחרי השינוי האחרון) */
+let remTimer = null;
+function scheduleReminders() {
+  if (!isNative) return;
+  clearTimeout(remTimer);
+  remTimer = setTimeout(async () => {
+    try {
+      const R = await loadReminders();
+      if (!R.getReminderSettings().enabled) { await R.rescheduleReminders([]); state.nextReminder = null; return; }
+      state.nextReminder = await R.rescheduleReminders(state.tracks);
+      if (state.view === 'settings') render();
+    } catch (e) {
+      console.error(e);
+    }
+  }, 1500);
+}
+
+function remindersSection() {
+  if (!isNative) {
+    return `<section class="card col">
+      <h3>⏰ תזכורות</h3>
+      <p class="muted">תזכורות עובדות באפליקציית האנדרואיד: הטלפון מתזמן אותן מראש, והן מגיעות גם כשהאפליקציה סגורה.
+      באתר אי אפשר לקבל תזכורת כשהאתר סגור.</p>
+      <a class="link" href="https://github.com/zvika-1/limud/releases/latest" target="_blank" rel="noopener">להורדת אפליקציית האנדרואיד</a>
+    </section>`;
+  }
+  const R = remindersMod;
+  if (!R) { loadReminders().then(() => render()); return ''; }
+  const st = R.getReminderSettings();
+  const next = state.nextReminder
+    ? `${WEEKDAY_NAMES[state.nextReminder.getDay()]} ${state.nextReminder.toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' })} בשעה ${state.nextReminder.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}`
+    : '';
+  return `<section class="card col">
+    <h3>⏰ תזכורות</h3>
+    <label class="check-field"><input type="checkbox" data-act-change="rem-enabled" ${st.enabled ? 'checked' : ''}>
+      <span><b>להזכיר לי ללמוד</b> בשעות שאבחר</span></label>
+    ${st.enabled ? `
+      <div class="rem-times">
+        ${st.times.map((t, i) => `<span class="rem-time"><input type="time" value="${esc(t)}" data-act-change="rem-time" data-i="${i}">
+          <button class="link" data-act="rem-del" data-i="${i}" aria-label="מחיקת השעה">✕</button></span>`).join('')}
+        <button class="btn small" data-act="rem-add">+ הוספת שעה</button>
+      </div>
+      <label class="field narrow"><span>העיר שלי (לחישוב זמני שבת וחג)</span>
+        <select data-act-change="rem-city">
+          ${R.CITIES.map(([id, name, , , region]) => `<option value="${id}" ${st.city === id ? 'selected' : ''}>${name}${region === 'diaspora' ? ' (חו״ל)' : ''}</option>`).join('')}
+        </select></label>
+      <label class="check-field"><input type="checkbox" data-act-change="rem-skip" ${st.skipDone ? 'checked' : ''}>
+        <span>לא להזכיר ביום שכבר סימנתי בו את כל לימודי החובה</span></label>
+      <p class="muted small">🕯️ אין תזכורות בשבת ובחג: משעתיים לפני השקיעה בערב שבת או חג, ועד שעתיים אחרי צאת השבת או החג.</p>
+      ${next ? `<p>התזכורת הבאה: <b>${esc(next)}</b></p>` : '<p class="muted small">אין תזכורות מתוזמנות כרגע.</p>'}
+      <button class="btn small" data-act="rem-test">בדיקה: תזכורת בעוד 5 שניות</button>` : ''}
+  </section>`;
+}
+
+async function updateReminderSettings(fn) {
+  const R = await loadReminders();
+  const st = R.getReminderSettings();
+  fn(st);
+  R.saveReminderSettings(st);
+  render();
+  scheduleReminders();
 }
 
 function connectStore(store) {
   state.store = wrapStore(store);
   state.unsubscribe = store.subscribe(
-    (tracks) => { state.tracks = tracks; state.loaded = true; render(); },
+    (tracks) => { state.tracks = tracks; state.loaded = true; render(); scheduleReminders(); },
     (err) => toast('שגיאה בטעינת הנתונים: ' + err.message),
   );
 }
@@ -1086,6 +1154,7 @@ function settingsView() {
         <option value="1" ${swipeReversed() ? 'selected' : ''}>החלקה שמאלה = היום הבא</option>
       </select></label>
   </section>
+  ${remindersSection()}
   <section class="card col">
     <h3>גיבוי</h3>
     <p class="muted">שמירת כל הספרים והסימונים לקובץ במחשב או בטלפון, ושחזור מקובץ כזה.</p>
@@ -1234,6 +1303,15 @@ $app.addEventListener('click', (e) => {
       });
       break;
     }
+    case 'rem-add':
+      updateReminderSettings((st) => { st.times.push('12:00'); });
+      break;
+    case 'rem-del':
+      updateReminderSettings((st) => { st.times.splice(Number(el.dataset.i), 1); });
+      break;
+    case 'rem-test':
+      loadReminders().then((R) => R.testReminder()).then(() => toast('התזכורת תגיע בעוד 5 שניות')).catch((e) => toast('שגיאה: ' + e.message));
+      break;
     case 'theme':
       localStorage.setItem('limud-theme', el.dataset.theme);
       applyTheme(el.dataset.theme);
@@ -1339,6 +1417,26 @@ $app.addEventListener('input', (e) => {
 
 $app.addEventListener('change', (e) => {
   const el = e.target;
+  if (el.dataset.actChange === 'rem-enabled') {
+    const on = el.checked;
+    (async () => {
+      const R = await loadReminders();
+      if (on && !(await R.requestReminderPermission())) {
+        toast('צריך לאשר לאפליקציה להציג התראות (בהגדרות הטלפון)');
+        render();
+        return;
+      }
+      updateReminderSettings((st) => { st.enabled = on; });
+    })();
+    return;
+  }
+  if (el.dataset.actChange === 'rem-time') {
+    const i = Number(el.dataset.i);
+    updateReminderSettings((st) => { st.times[i] = el.value || st.times[i]; });
+    return;
+  }
+  if (el.dataset.actChange === 'rem-city') { updateReminderSettings((st) => { st.city = el.value; }); return; }
+  if (el.dataset.actChange === 'rem-skip') { updateReminderSettings((st) => { st.skipDone = el.checked; }); return; }
   if (el.dataset.actChange === 'swipe') {
     localStorage.setItem('limud-swipe-rev', el.value);
     toast('נשמר ✓');

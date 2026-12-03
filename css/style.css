@@ -470,3 +470,7 @@ button.cal-day:hover { outline: 2px solid var(--ink-2); outline-offset: 1px; }
 .style-btn .pv b { height: 16px; display: block; }
 .style-btn .pv span { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 1.05rem; }
 .style-btn .nm { display: block; padding: 4px; font-size: .85rem; font-weight: 600; color: var(--ink); }
+
+.rem-times { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 10px; }
+.rem-time { display: inline-flex; align-items: center; gap: 4px; background: var(--tint); border-radius: 10px; padding: 4px 8px; }
+.rem-time input { border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; background: var(--surface); width: auto; }

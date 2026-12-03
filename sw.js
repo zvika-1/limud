@@ -1,8 +1,8 @@
 // Service worker: מאפשר לאפליקציה להיפתח מהר וגם בלי אינטרנט
-const CACHE = 'limud-v30';
+const CACHE = 'limud-v31';
 const FILES = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
-  'js/app.js', 'js/books.js', 'js/config.js', 'js/hebrew.js', 'js/schedule.js', 'js/store.js', 'js/fixed.js', 'js/parsha-data.js',
+  'js/app.js', 'js/books.js', 'js/config.js', 'js/hebrew.js', 'js/schedule.js', 'js/store.js', 'js/fixed.js', 'js/parsha-data.js', 'js/reminders.js',
   'vendor/fonts/david-libre-hebrew-400-normal.woff2', 'vendor/fonts/david-libre-hebrew-700-normal.woff2',
   'vendor/fonts/frank-ruhl-libre-hebrew-400-normal.woff2', 'vendor/fonts/frank-ruhl-libre-hebrew-700-normal.woff2',
   'vendor/fonts/heebo-hebrew-400-normal.woff2', 'vendor/fonts/heebo-hebrew-700-normal.woff2', 'vendor/fonts/heebo-hebrew-800-normal.woff2',
