@@ -21,7 +21,7 @@ import { fixedLabel } from './fixed.js';
 
 // חלק יכול להיות טווח פשוט {name, start, end}
 // או חלק עם פרקים {name, chapters: [מספר יחידות בכל פרק], chapterLabel: 'פרק'}
-const partSize = (t, p) => (p.chapters
+const partSize = (t, p) => (p.labels ? p.labels.length : p.chapters
   ? p.chapters.reduce((a, b) => a + b, 0)
   : (p.end - p.start + 1) * (t.amud ? 2 : 1));
 
@@ -34,6 +34,7 @@ function locate(t, i) {
   for (const p of t.parts) {
     const size = partSize(t, p);
     if (idx < size) {
+      if (p.labels) return { part: p, num: idx + 1, side: 0, label: p.labels[idx] };
       if (p.chapters) {
         let c = 0;
         while (idx >= p.chapters[c]) { idx -= p.chapters[c]; c++; }
@@ -61,6 +62,7 @@ const chapText = (t, loc) => (loc.chap ? `${loc.part.chapterLabel || 'פרק'} $
 /** שם של יחידה אחת, למשל "ברכות דף ב ע״א" או "ברכות פרק א׳ משנה ב׳" */
 export function unitName(t, i) {
   const loc = locate(t, i);
+  if (loc.label) return loc.label === loc.part.name ? loc.label : `${loc.part.name}: ${loc.label}`; // יחידה עם שם (למשל פסקה בראש מילין)
   return [loc.part.name, chapText(t, loc), t.unitLabel, numText(t, loc)].filter(Boolean).join(' ');
 }
 
@@ -104,6 +106,12 @@ export const tidy = (x) => Math.round(x * 1e6) / 1e6;
 
 function rangeNameInt(t, from, count) {
   if (count <= 1) return unitName(t, from);
+  {
+    const a = locate(t, from);
+    const b = locate(t, from + count - 1);
+    if (a.label && a.part === b.part) return `${a.part.name}: ${a.label} – ${b.label}`;
+    if (a.label) return `${unitName(t, from)} – ${unitName(t, from + count - 1)}`;
+  }
   const a = locate(t, from);
   const b = locate(t, from + count - 1);
   const plural = t.unitPlural || t.unitLabel;

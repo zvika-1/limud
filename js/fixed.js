@@ -36,6 +36,7 @@ export const FIXED_TYPES = {
   'tehillim-week': { usesParsha: false },
   'ohr-hachaim': { usesParsha: true },
   'chumash-rashi': { usesParsha: true },
+  rashi: { usesParsha: true },
   'shnayim-mikra': { usesParsha: true },
   chok: { usesParsha: true },
 };
@@ -57,6 +58,7 @@ export function fixedLabel(t, ds) {
       const p = parshaForDate(ds, t.region);
       return p && `פרשת ${p.name} – ${ORD[w]} (${aliyaRef(p.aliyot[w])})`;
     }
+    case 'rashi':
     case 'chumash-rashi': {
       const p = parshaForDate(ds, t.region);
       return p && `פרשת ${p.name} – ${ORD[w]} (${aliyaRef(p.aliyot[w])})`;

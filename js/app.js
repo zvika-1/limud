@@ -806,6 +806,7 @@ function editView() {
 const FIXED_HELP = {
   'tehillim-month': 'כל יום לפי היום בחודש העברי (א׳: פרקים א׳–ט׳ … ל׳: פרקים קמ״ה–ק״נ). בחודש של 29 יום, ביום כ״ט אומרים גם את של ל׳.',
   'tehillim-week': 'כל יום לפי היום בשבוע: ראשון א׳–כ״ט, שני ל׳–נ׳, שלישי נ״א–ע״ב, רביעי ע״ג–פ״ט, חמישי צ׳–ק״ו, שישי ק״ז–קי״ט, שבת ק״כ–ק״נ.',
+  rashi: 'פירוש רש״י על הפרשה, כל יום עליה אחת מפרשת השבוע: ראשון בראשון, שני בשני … ושביעי בשבת. בשבוע שהשבת שלו חג, לומדים את הפרשה הבאה.',
   'chumash-rashi': 'חומש עם פירוש רש״י, כל יום עליה אחת מפרשת השבוע: ראשון בראשון, שני בשני … ושביעי בשבת. בשבוע שהשבת שלו חג, לומדים את הפרשה הבאה.',
   'shnayim-mikra': 'כל הפרשה של השבוע, שניים מקרא ואחד תרגום, בימי שישי. אפשר להוסיף ימים נוספים בבחירת ימי הלימוד.',
   'ohr-hachaim': 'כל יום עליה אחת מפרשת השבוע: ראשון בראשון, שני בשני … ושביעי בשבת. בשבוע שהשבת שלו חג, לומדים את הפרשה הבאה.',
@@ -813,7 +814,7 @@ const FIXED_HELP = {
 };
 
 function fixedFormView(d, presetOptions) {
-  const usesParsha = ['ohr-hachaim', 'chok', 'chumash-rashi', 'shnayim-mikra'].includes(d.fixed);
+  const usesParsha = ['ohr-hachaim', 'chok', 'chumash-rashi', 'rashi', 'shnayim-mikra'].includes(d.fixed);
   return `<div class="page-head"><h2>${d._isNew ? 'הוספת ספר / לימוד' : 'עריכת ' + esc(d.name)}</h2></div>
   <form class="form" id="track-form" autocomplete="off">
     <label class="field"><span>בחירת ספר</span>
