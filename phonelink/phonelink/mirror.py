@@ -33,7 +33,7 @@ class MirrorSession:
     def start(self) -> None:
         if self.running:
             return
-        self.proc = subprocess.Popen(self.cmd)
+        self.proc = subprocess.Popen(self.cmd, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
     @property
     def running(self) -> bool:

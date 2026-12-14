@@ -1,9 +1,11 @@
 """Thin wrapper around the `adb` command line tool."""
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
@@ -33,8 +35,11 @@ class Device:
 
 def find_tool(name: str, extra_dirs: tuple[str, ...] = ()) -> Optional[str]:
     """Locate adb/scrcpy on PATH or in ./tools next to the app (Windows bundle)."""
-    exe = name + (".exe" if shutil.os.name == "nt" else "")
-    for d in extra_dirs + (str(Path(__file__).resolve().parent.parent / "tools"),):
+    exe = name + (".exe" if os.name == "nt" else "")
+    dirs = extra_dirs + (str(Path(__file__).resolve().parent.parent / "tools"),)
+    if getattr(sys, "frozen", False):
+        dirs = (str(Path(sys.executable).parent / "tools"),) + dirs
+    for d in dirs:
         p = Path(d) / exe
         if p.exists():
             return str(p)
@@ -42,8 +47,9 @@ def find_tool(name: str, extra_dirs: tuple[str, ...] = ()) -> Optional[str]:
 
 
 def default_runner(args: list[str]) -> "subprocess.CompletedProcess[str]":
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # no console flash on Windows
     return subprocess.run(args, capture_output=True, text=True, timeout=60,
-                          encoding="utf-8", errors="replace")
+                          encoding="utf-8", errors="replace", creationflags=flags)
 
 
 def parse_devices(output: str) -> list[Device]:
