@@ -364,6 +364,29 @@ const priceRet = cos.reduce((a, c) => a + c[1] / priceSum * c[3], 0) * 100;
   by = kit.table(s, ["פריט", "ערך"], fact, { colW: [4.6, 7.53], rowH: 0.44, y: 1.6, fontSize: 15 });
   await kit.callout(s, "לבדוק: דמי ניהול, מדד מעקב, היקף (קרנות קטנות עלולות להיסגר), החזקות מובילות וסטיית מעקב.", { y: 6.2, h: 0.68, icon: "FaSearch", color: C.accent1, fontSize: 15 });
 
+  // ---- נתוני אמת: SPY מול VOO ----
+  const SV = JSON.parse(fs.readFileSync(path.join(D, "spy_voo_monthly.json"), "utf8"));
+  const svSrc = `מקור: אתרי המנפיקות (State Street, Vanguard) ו-Yahoo Finance · נמשך ב-${FETCH}`;
+  s = kit.slide("שתי קרנות אמיתיות על אותו מדד", "שתי קרנות על S&P 500, בעלויות שונות. להסביר: אותו מדד, אותה תשואה בקירוב, ההבדל העיקרי הוא עלות. ללא המלצה. שימו לב: מדד התשואה של SPY הוא Distribution Yield ושל VOO הוא SEC Yield, הגדרות שונות.");
+  kit.tag(s, true, svSrc);
+  by = kit.table(s, ["פריט", "SPY (State Street)", "VOO (Vanguard)"], [
+    ["מדד מעקב", "S&P 500", "S&P 500"],
+    ["דמי ניהול שנתיים", "0.0945%", "0.03%"],
+    ["תאריך הקמה", "22.01.1993", "07.09.2010"],
+    ["היקף נכסים", "כ-727 מיליארד $ (14.12.2026)", "לא נמשך"],
+    ["תשואת דיבידנד", "1.07% (Distribution Yield)", "1.06% (SEC Yield)"],
+    ["מחיר שוק (14.12.2026)", "697.43 $", "641.02 $"],
+  ], { colW: [3.2, 4.6, 4.33], rowH: 0.52, y: 1.9, fontSize: 16 });
+  await kit.callout(s, "ההבדל בדמי הניהול קטן (כ-0.06% בשנה), אבל מצטבר לאורך שנים. מחיר היחידה שונה כי כל קרן קבעה גודל יחידה אחר, ואין לזה משמעות לתשואה.", { y: Math.min(by + 0.25, 6.0), h: 0.85, icon: "FaInfoCircle", color: C.accent1, fontSize: 15 });
+
+  s = kit.slide("SPY מול VOO: 10,000$ לאורך כ-10 שנים", "הקווים כמעט חופפים: שתי הקרנות עוקבות אחרי אותו מדד. מחירים מתואמי דיבידנד (Adjusted Close). אינו תחזית.");
+  const g = k => { const r = SV[k], b = r[0][1]; return r.map(x => Math.round(10000 * x[1] / b)); };
+  const svl = SV.spy.map(x => x[0].slice(5, 7) === "01" ? x[0].slice(0, 4) : " ");
+  const gs = g("spy"), gv = g("voo");
+  s.addChart(pres.charts.LINE, [{ name: "SPY", labels: svl, values: gs }, { name: "VOO", labels: svl, values: gv }], kit.chartBase({ x: 0.6, y: 1.9, w: 8.3, h: 4.65, chartColors: [H.accent1, H.accent2], lineSize: 3, lineDataSymbol: "none", showLegend: true, catAxisLabelFrequency: 12, valAxisLabelFormatCode: "#,##0", showValAxisTitle: true, valAxisTitle: "שווי ($)" }));
+  kit.tag(s, true, `מקור: Yahoo Finance, נתונים חודשיים, ינואר 2017 עד ${FETCH} · ללא מסים ועמלות · ביצועי עבר אינם מבטיחים עתיד`);
+  kit.bullets(s, [`SPY: כ-**${fmt(gs[gs.length - 1])}$**.`, `VOO: כ-**${fmt(gv[gv.length - 1])}$**.`, "התוצאות קרובות מאוד, כי שתיהן מחקות את אותו מדד.", "הפער הקטן משקף בעיקר הבדלי עלות ומעקב."], { x: 9.2, y: 2.0, w: 3.53, h: 4.5, fontSize: 15 });
+
   s = kit.slide("סיכום חלק ה׳: מה לבדוק לפני שבוחרים קרן", "רשימת בדיקה. לצלם או להדפיס.");
   await kit.cards(s, [
     { icon: "FaTags", title: "דמי ניהול", body: "נמוכים ככל האפשר באותה אסטרטגיה." },
@@ -488,7 +511,8 @@ const priceRet = cos.reduce((a, c) => a + c[1] / priceSum * c[3], 0) * 100;
     ["מחיר אג״ח מול ריבית", "נוצר בקוד", "היוון תזרים קופונים: קופון 5%, 10 שנים"],
     ["השפעת דמי ניהול", "נוצר בקוד", "ריבית דריבית: 7% פחות דמי ניהול"],
     ["תרגילי מדדים ואג״ח", "נוצר בקוד", "דוגמאות מומצאות"],
-  ], { colW: [4.2, 1.8, 6.13], rowH: 0.65, y: 1.65, fontSize: 15 });
+    ["SPY ו-VOO: נתוני קרן וגרף", "נתוני אמת", `אתרי State Street ו-Vanguard (דמי ניהול, הקמה, תשואת דיבידנד) ו-Yahoo Finance (מחירים מתואמים) · נמשך ${FETCH}`],
+  ], { colW: [4.2, 1.8, 6.13], rowH: 0.55, y: 1.6, fontSize: 14 });
   await kit.callout(s, "אימות נדרש לפני הוראה: שמות סדרות אג״ח, דמי ניהול ונתוני קרנות משתנים. יש לבדוק מול האתרים הרשמיים ודפי הקרנות העדכניים.", { y: by + 0.3, h: 1.0, icon: "FaExclamationTriangle", color: C.accent3 });
 
   await kit.save(path.join(__dirname, "../output/lesson03_instruments_a.pptx"));
