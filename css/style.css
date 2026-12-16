@@ -474,3 +474,21 @@ button.cal-day:hover { outline: 2px solid var(--ink-2); outline-offset: 1px; }
 .rem-times { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 10px; }
 .rem-time { display: inline-flex; align-items: center; gap: 4px; background: var(--tint); border-radius: 10px; padding: 4px 8px; }
 .rem-time input { border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; background: var(--surface); width: auto; }
+
+/* =====================================================================
+   מקום לשורת הסמלים של הטלפון (שעה, סוללה) ולפס הניווט התחתון.
+   באנדרואיד 15 ומעלה האפליקציה מצוירת גם מתחתיהם; הגובה שלהם מגיע במשתנים האלה.
+   ===================================================================== */
+:root {
+  --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+}
+.topbar { padding-top: calc(14px + var(--sat)); }
+:root[data-compact] .topbar { padding-top: calc(8px + var(--sat)); }
+.tabs { padding-bottom: var(--sab); }
+#app { padding-bottom: calc(84px + var(--sab)); }
+:root[data-compact] #app { padding-bottom: calc(64px + var(--sab)); }
+:root[data-style="modern"] #app { padding-bottom: calc(100px + var(--sab)); }
+:root[data-style="modern"] .tabs { bottom: calc(10px + var(--sab)); padding-bottom: 0; }
+.login, .center-box { padding-top: calc(16px + var(--sat)); }
+.toast { bottom: calc(96px + var(--sab)); }

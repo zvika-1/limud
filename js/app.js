@@ -65,7 +65,17 @@ const STYLES = [
   ['modern', 'חדשני', "'Heebo', sans-serif", 'linear-gradient(120deg,#5b4bdb,#8b5cf6,#06b6d4)', '#f6f5ff', '#5b4bdb'],
 ];
 const currentStyle = () => localStorage.getItem('limud-style') || 'default';
+/** צבע הסמלים בשורת המצב של הטלפון: בהירים על כותרת כהה, כהים על כותרת בהירה */
+function applyStatusBar() {
+  if (!window.Capacitor?.isNativePlatform?.()) return;
+  const dark = ['scholarly', 'modern'].includes(currentStyle());
+  import(new URL('../vendor/capacitor/native.js', import.meta.url).href)
+    .then(({ SystemBars }) => SystemBars?.setStyle({ style: dark ? 'DARK' : 'LIGHT' }))
+    .catch(() => {});
+}
+
 function applyStyle() {
+  applyStatusBar();
   const st = currentStyle();
   if (st === 'default') { delete document.documentElement.dataset.style; applyTheme(currentTheme()); return; }
   document.documentElement.dataset.style = st;
