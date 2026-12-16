@@ -54,7 +54,7 @@ const btc = PX.BTC.slice(-250);
   const cs = (title, notes, o, bullets, srcTxt, real = true) => { const sl = kit.slide(title, notes); priceChart(pres, sl, { x: 0.5, y: 1.9, w: 8.8, h: 4.75, ...o }); kit.tag(sl, real, srcTxt); if (bullets) kit.bullets(sl, bullets, { x: 9.5, y: 2.0, w: 3.23, h: 4.5, fontSize: 14 }); return sl; };
 
   kit.newSection("פתיחה");
-  kit.titleSlide("עיתוי כניסה ויציאה וניהול סיכונים", "שיעור 9 מתוך 10 · בולינגר, RSI, פיבונאצ׳י, סטופ, גודל פוזיציה, ומניות מול מט״ח מול קריפטו", "התוכן לימודי בלבד ואינו מהווה ייעוץ השקעות או המלצה על ניירות ערך");
+  kit.titleSlide("עיתוי כניסה ויציאה וניהול סיכונים", "שיעור 9 מתוך 11 · בולינגר, RSI, פיבונאצ׳י, סטופ, גודל פוזיציה, ומניות מול מט״ח מול קריפטו", "התוכן לימודי בלבד ואינו מהווה ייעוץ השקעות או המלצה על ניירות ערך");
 
   s = kit.slide("הערת אחריות ומדיניות נתונים", "");
   await kit.cards(s, [

@@ -54,7 +54,7 @@ const EL = earlyLate();
 
   // ================= פתיחה =================
   kit.newSection("פתיחה");
-  kit.titleSlide("יסודות הכלכלה", "שיעור 1 מתוך 10 · מבוא לשוק ההון: מההתחלה ועד ההשקעה", "התוכן לימודי בלבד ואינו מהווה ייעוץ השקעות או המלצה לפעולה");
+  kit.titleSlide("יסודות הכלכלה", "שיעור 1 מתוך 11 · מבוא לשוק ההון: מההתחלה ועד ההשקעה", "התוכן לימודי בלבד ואינו מהווה ייעוץ השקעות או המלצה לפעולה");
 
   let s = kit.slide("הערה חשובה לפני שמתחילים", "הקראה קצרה. להדגיש: הקורס חינוכי. כל הדוגמאות לצורך הבנה בלבד.");
   await kit.cards(s, [
@@ -64,16 +64,15 @@ const EL = earlyLate();
   ], { cols: 3, y: 1.7, h: 3.9 });
   await kit.callout(s, "לפני החלטות כספיות אמיתיות: להתייעץ עם יועץ מורשה. ובשאלות הלכתיות (ריבית, היתרי עסקה ועוד) – עם רב מוסמך. נעסוק בכך בשיעור 5.", { y: 5.9, h: 0.95, icon: "FaInfoCircle", color: C.accent1 });
 
-  s = kit.slide("מפת הקורס: 10 שיעורים, מהבסיס ועד העסקה הראשונה", "לעבור על המפה. להדגיש שכל שיעור בנוי על הקודם. 4 שעות אקדמיות בכל שיעור.");
-  const map = ["יסודות הכלכלה", "מבוא לשוק ההון", "מכשירי השקעה א׳: מניות, אג״ח, מדדים וקרנות", "מכשירי השקעה ב׳: מט״ח, סחורות, ריט וקריפטו", "מושגי יסוד למשקיע", "ניתוח פונדמנטלי", "ניתוח טכני: יסודות", "זיהוי נקודות שינוי כיוון", "תזמון כניסה ויציאה", "מהתיאוריה למעשה"];
-  const mc = [C.accent2, C.accent5, C.accent5, C.accent5, C.accent5, C.accent5, C.accent5, C.accent5, C.accent5, C.accent5];
-  for (let i = 0; i < 10; i++) {
-    const r = Math.floor(i / 5), k = i % 5, cw = 2.25, gap = 0.22;
+  s = kit.slide("מפת הקורס: 11 מפגשים, מהבסיס ועד העסקה הראשונה", "לעבור על המפה. להדגיש שכל שיעור בנוי על הקודם. 4 שעות אקדמיות בכל שיעור.");
+  const map = ["יסודות הכלכלה", "מבוא לשוק ההון", "מכשירי השקעה א׳: מניות, אג״ח, מדדים וקרנות", "מכשירי השקעה ב׳: מט״ח, סחורות, ריט וקריפטו", "מושגי יסוד למשקיע", "ניתוח פונדמנטלי", "ניתוח טכני: יסודות", "זיהוי נקודות שינוי כיוון", "תזמון כניסה ויציאה", "מהתיאוריה למעשה", "מפגש סיום: סיכום, פסיכולוגיה והתחלה אמיתית"];
+  for (let i = 0; i < 11; i++) {
+    const r = Math.floor(i / 6), k = i % 6, cw = 1.9, gap = 0.14;
     const x = 12.73 - (k + 1) * cw - k * gap, y = 1.75 + r * 2.45;
     const cur = i === 0;
     s.addShape(pres.ShapeType.roundRect, { x, y, w: cw, h: 2.2, rectRadius: 0.12, fill: { color: cur ? C.accent2 : C.background2 }, line: { color: cur ? C.accent2 : C.background2, width: 0 }, objectName: "weekCard" });
-    s.addText(String(i + 1), { x, y: y + 0.1, w: cw, h: 0.7, fontSize: 36, bold: true, color: cur ? C.text2 : C.accent1, align: "center", rtlMode: true, isTextBox: true, margin: 0 });
-    s.addText(map[i], { x: x + 0.12, y: y + 0.85, w: cw - 0.24, h: 1.25, fontSize: 15, bold: true, color: C.text2, align: "center", valign: "top", rtlMode: true, isTextBox: true, margin: 0 });
+    s.addText(String(i + 1), { x, y: y + 0.1, w: cw, h: 0.7, fontSize: 32, bold: true, color: cur ? C.text2 : C.accent1, align: "center", rtlMode: true, isTextBox: true, margin: 0 });
+    s.addText(map[i], { x: x + 0.12, y: y + 0.85, w: cw - 0.24, h: 1.25, fontSize: 13, bold: true, color: C.text2, align: "center", valign: "top", rtlMode: true, isTextBox: true, margin: 0 });
   }
   kit.text(s, "אנחנו כאן: שיעור 1", { y: 6.65, h: 0.35, fontSize: 14, color: "5B6B73" });
 
