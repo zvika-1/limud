@@ -1,0 +1,584 @@
+#!/usr/bin/env python3
+"""טיימרים - רשימת טיימרים עם ספירה לאחור, תצוגה דיגיטלית/אנלוגית ופעולות בסיום."""
+import json
+import math
+import os
+import subprocess
+import sys
+import time
+import tkinter as tk
+import uuid
+from tkinter import filedialog, messagebox
+
+CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".simple_timer.json")
+FONT = "Segoe UI" if sys.platform.startswith("win") else "DejaVu Sans"
+
+THEMES = {
+    "light": dict(bg="#f3f3f3", card="#ffffff", fg="#1a1a1a", muted="#7a7a7a", line="#dcdcdc",
+                  btn="#e6e6e6", btn_hover="#d6d6d6", accent="#0067c0", accent_hover="#1a78cf",
+                  danger="#c42b1c", input="#ffffff", face="#ffffff"),
+    "dark": dict(bg="#202020", card="#2b2b2b", fg="#f1f1f1", muted="#a0a0a0", line="#444444",
+                 btn="#3a3a3a", btn_hover="#4a4a4a", accent="#4cc2ff", accent_hover="#6fd0ff",
+                 danger="#ff6b5e", input="#333333", face="#2b2b2b"),
+}
+QUICK = [("דקה", 60), ("5 דק׳", 300), ("10 דק׳", 600), ("15 דק׳", 900), ("30 דק׳", 1800), ("שעה", 3600)]
+
+DEFAULT_FINISH = {"popup": True, "sound": False, "sound_file": "", "open": False, "open_path": ""}
+
+
+def new_timer(name="טיימר", duration=900):
+    return {"id": uuid.uuid4().hex, "name": name, "duration": duration, "mode": "digital",
+            "on_finish": dict(DEFAULT_FINISH)}
+
+
+def load_config():
+    cfg = {"theme": "light", "topmost": False, "zoom": 1.0, "geometry": "900x640", "timers": []}
+    try:
+        with open(CONFIG_PATH, encoding="utf-8") as f:
+            cfg.update(json.load(f))
+    except (OSError, ValueError):
+        pass
+    if not cfg["timers"]:
+        cfg["timers"] = [new_timer("תרגיל מה\"ט", 900)]
+    for t in cfg["timers"]:
+        t["on_finish"] = {**DEFAULT_FINISH, **t.get("on_finish", {})}
+        t.setdefault("mode", "digital")
+        t.setdefault("id", uuid.uuid4().hex)
+    return cfg
+
+
+def save_config(cfg):
+    try:
+        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, ensure_ascii=False, indent=2)
+    except OSError:
+        pass
+
+
+def open_external(path):
+    try:
+        if sys.platform.startswith("win"):
+            os.startfile(path)  # noqa
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", path])
+        else:
+            subprocess.Popen(["xdg-open", path])
+    except Exception as e:  # noqa
+        messagebox.showerror("שגיאה", f"לא ניתן לפתוח:\n{path}\n{e}")
+
+
+def fmt(seconds):
+    s = max(0, int(math.ceil(seconds - 1e-9)))
+    return f"{s // 3600:02d}:{s % 3600 // 60:02d}:{s % 60:02d}"
+
+
+class FlatButton(tk.Label):
+    def __init__(self, master, text, command, th, primary=False, size=11, padx=14, pady=6, danger=False):
+        self.th, self.primary, self.danger = th, primary, danger
+        self.base = th["accent"] if primary else th["btn"]
+        self.hover = th["accent_hover"] if primary else th["btn_hover"]
+        fg = "#ffffff" if primary and th["bg"] == "#f3f3f3" else ("#000000" if primary else th["fg"])
+        if danger:
+            fg = th["danger"]
+        super().__init__(master, text=text, bg=self.base, fg=fg, cursor="hand2",
+                         font=(FONT, size), padx=padx, pady=pady)
+        self.command = command
+        self.bind("<Button-1>", lambda e: self.command())
+        self.bind("<Enter>", lambda e: self.config(bg=self.hover))
+        self.bind("<Leave>", lambda e: self.config(bg=self.base))
+
+
+def icon_label(parent, text, command, th, size=14, bg=None, fg=None):
+    bg = bg or th["card"]
+    fg = fg or th["muted"]
+    b = tk.Label(parent, text=text, bg=bg, fg=fg, font=(FONT, size), cursor="hand2", padx=4)
+    b.bind("<Button-1>", lambda e: command())
+    b.bind("<Enter>", lambda e: b.config(fg=th["accent"]))
+    b.bind("<Leave>", lambda e: b.config(fg=fg))
+    return b
+
+
+class SpinColumn(tk.Frame):
+    def __init__(self, master, value, maximum, th):
+        super().__init__(master, bg=th["input"])
+        self.maximum = maximum
+        self.var = tk.StringVar(value=f"{value:02d}")
+        up = tk.Label(self, text="︿", bg=th["input"], fg=th["muted"], cursor="hand2", font=(FONT, 12))
+        dn = tk.Label(self, text="﹀", bg=th["input"], fg=th["muted"], cursor="hand2", font=(FONT, 12))
+        self.entry = tk.Entry(self, textvariable=self.var, width=3, justify="center",
+                              font=(FONT, 28, "bold"), relief="flat", bg=th["input"], fg=th["fg"],
+                              insertbackground=th["fg"], highlightthickness=1,
+                              highlightbackground=th["line"], highlightcolor=th["accent"])
+        up.pack(); self.entry.pack(); dn.pack()
+        up.bind("<Button-1>", lambda e: self.step(1))
+        dn.bind("<Button-1>", lambda e: self.step(-1))
+        for w in (self.entry, up, dn):
+            w.bind("<MouseWheel>", lambda e: self.step(1 if e.delta > 0 else -1))
+            w.bind("<Button-4>", lambda e: self.step(1))
+            w.bind("<Button-5>", lambda e: self.step(-1))
+        self.entry.bind("<Up>", lambda e: self.step(1))
+        self.entry.bind("<Down>", lambda e: self.step(-1))
+        self.entry.bind("<FocusIn>", lambda e: self.entry.after(1, self.entry.select_range, 0, "end"))
+
+    def get(self):
+        try:
+            return min(self.maximum, max(0, int(self.var.get())))
+        except ValueError:
+            return 0
+
+    def set(self, v):
+        self.var.set(f"{v:02d}")
+
+    def step(self, d):
+        v = self.get() + d
+        self.set(0 if v > self.maximum else self.maximum if v < 0 else v)
+        return "break"
+
+
+class Dialog(tk.Toplevel):
+    def __init__(self, app, title):
+        super().__init__(app.root, bg=app.th["bg"])
+        self.app, self.th = app, app.th
+        self.title(title)
+        self.resizable(False, False)
+        self.transient(app.root)
+        self.bind("<Escape>", lambda e: self.destroy())
+
+    def place_center(self):
+        self.update_idletasks()
+        r = self.app.root
+        x = r.winfo_x() + (r.winfo_width() - self.winfo_width()) // 2
+        y = r.winfo_y() + (r.winfo_height() - self.winfo_height()) // 2
+        self.geometry(f"+{max(0, x)}+{max(0, y)}")
+        self.grab_set()
+
+
+class EditDialog(Dialog):
+    """עריכת טיימר: שם, זמן, כפתורים מהירים, ופעולות בסיום."""
+
+    def __init__(self, app, data, is_new=False):
+        super().__init__(app, "טיימר חדש" if is_new else "עריכת טיימר")
+        th = self.th
+        self.data, self.is_new = data, is_new
+        h, rem = divmod(data["duration"], 3600)
+        m, s = divmod(rem, 60)
+
+        head = tk.Frame(self, bg=th["bg"])
+        head.pack(fill="x", padx=20, pady=(16, 8))
+        tk.Label(head, text="טיימר חדש" if is_new else "עריכת טיימר", bg=th["bg"], fg=th["fg"],
+                 font=(FONT, 16, "bold")).pack(side="right")
+        if not is_new:
+            icon_label(head, "🗑", self.delete, th, bg=th["bg"], fg=th["danger"]).pack(side="left")
+
+        box = tk.Frame(self, bg=th["input"], padx=10, pady=6, highlightthickness=1,
+                       highlightbackground=th["line"])
+        box.pack(padx=20)
+        self.h, self.m, self.s = SpinColumn(box, h, 99, th), SpinColumn(box, m, 59, th), SpinColumn(box, s, 59, th)
+        self.h.pack(side="left", padx=3)
+        for col in (self.m, self.s):
+            tk.Label(box, text=":", bg=th["input"], fg=th["muted"], font=(FONT, 24, "bold")).pack(side="left")
+            col.pack(side="left", padx=3)
+        tk.Label(self, text="שעות : דקות : שניות", bg=th["bg"], fg=th["muted"], font=(FONT, 9)).pack(pady=(2, 8))
+
+        quick = tk.Frame(self, bg=th["bg"])
+        quick.pack(padx=20)
+        for label, secs in reversed(QUICK):
+            FlatButton(quick, label, lambda s=secs: self.set_quick(s), th, size=9, padx=7, pady=3).pack(
+                side="right", padx=2)
+
+        tk.Label(self, text="שם הטיימר", bg=th["bg"], fg=th["muted"], font=(FONT, 10)).pack(
+            anchor="e", padx=20, pady=(14, 2))
+        self.name = tk.StringVar(value=data["name"])
+        tk.Entry(self, textvariable=self.name, justify="right", font=(FONT, 13), relief="flat",
+                 bg=th["input"], fg=th["fg"], insertbackground=th["fg"], highlightthickness=1,
+                 highlightbackground=th["line"], highlightcolor=th["accent"]).pack(fill="x", padx=20, ipady=5)
+
+        tk.Frame(self, bg=th["line"], height=1).pack(fill="x", padx=20, pady=(14, 0))
+        tk.Label(self, text="מה קורה כשהזמן נגמר?  (אפשר לסמן כמה יחד)", bg=th["bg"], fg=th["fg"],
+                 font=(FONT, 11, "bold")).pack(anchor="e", padx=20, pady=(10, 2))
+        of = data["on_finish"]
+        self.popup, self.sound, self.open = (tk.BooleanVar(value=of["popup"]), tk.BooleanVar(value=of["sound"]),
+                                             tk.BooleanVar(value=of["open"]))
+        self.sound_file, self.open_path = tk.StringVar(value=of["sound_file"]), tk.StringVar(value=of["open_path"])
+        self._check("הקפצת חלון מהבהב", self.popup)
+        self._check("השמעת צליל", self.sound)
+        self._picker(self.sound_file, [("קובצי שמע", "*.wav *.mp3 *.ogg *.m4a"), ("הכל", "*.*")],
+                     "ריק = צליל ברירת מחדל", self.sound)
+        self._check("פתיחת תוכנה או קובץ", self.open)
+        self._picker(self.open_path, [("הכל", "*.*")], "בחר תוכנה או קובץ לפתיחה", self.open)
+
+        row = tk.Frame(self, bg=th["bg"])
+        row.pack(fill="x", padx=20, pady=16)
+        FlatButton(row, "💾  שמור", self.save, th, primary=True).pack(side="right")
+        FlatButton(row, "✕  ביטול", self.destroy, th).pack(side="right", padx=8)
+        FlatButton(row, "בדיקת סיום", lambda: self.app.finish_actions(self.collect(), self.name.get()), th,
+                   size=9).pack(side="left")
+        self.bind("<Return>", lambda e: self.save())
+        self.place_center()
+
+    def _check(self, text, var):
+        tk.Checkbutton(self, text=text, variable=var, bg=self.th["bg"], fg=self.th["fg"],
+                       selectcolor=self.th["input"], activebackground=self.th["bg"],
+                       activeforeground=self.th["fg"], font=(FONT, 11), anchor="e").pack(
+            fill="x", padx=20, pady=(4, 0))
+
+    def _picker(self, var, types, hint, flag):
+        row = tk.Frame(self, bg=self.th["bg"])
+        row.pack(fill="x", padx=34)
+        FlatButton(row, "בחר…", lambda: self._browse(var, types, flag), self.th, size=9, padx=8, pady=2).pack(
+            side="left", padx=(0, 6))
+        tk.Entry(row, textvariable=var, width=30, relief="flat", bg=self.th["input"], fg=self.th["fg"],
+                 insertbackground=self.th["fg"], highlightthickness=1, highlightbackground=self.th["line"]).pack(
+            side="left", fill="x", expand=True, ipady=3)
+        tk.Label(self, text=hint, bg=self.th["bg"], fg=self.th["muted"], font=(FONT, 8)).pack(anchor="e", padx=34)
+
+    def _browse(self, var, types, flag):
+        p = filedialog.askopenfilename(parent=self, filetypes=types)
+        if p:
+            var.set(p)
+            flag.set(True)
+
+    def set_quick(self, secs):
+        h, rem = divmod(secs, 3600)
+        m, s = divmod(rem, 60)
+        self.h.set(h); self.m.set(m); self.s.set(s)
+
+    def collect(self):
+        return {"popup": self.popup.get(), "sound": self.sound.get(), "sound_file": self.sound_file.get().strip(),
+                "open": self.open.get(), "open_path": self.open_path.get().strip()}
+
+    def save(self):
+        total = self.h.get() * 3600 + self.m.get() * 60 + self.s.get()
+        if total <= 0:
+            messagebox.showwarning("זמן לא תקין", "יש להגדיר זמן גדול מאפס.", parent=self)
+            return
+        self.data.update(name=self.name.get().strip() or "טיימר", duration=total, on_finish=self.collect())
+        self.app.timer_saved(self.data, self.is_new)
+        self.destroy()
+
+    def delete(self):
+        if messagebox.askyesno("מחיקה", f"למחוק את \"{self.data['name']}\"?", parent=self):
+            self.app.delete_timer(self.data["id"])
+            self.destroy()
+
+
+class Card(tk.Frame):
+    """כרטיס טיימר אחד."""
+
+    def __init__(self, app, data):
+        th = app.th
+        super().__init__(app.inner, bg=th["card"], highlightthickness=1, highlightbackground=th["line"])
+        self.app, self.data, self.th = app, data, th
+        self.remaining = float(data["duration"])
+        self.running = False
+        self.end_at = 0.0
+        z = app.cfg["zoom"]
+        self.cw, self.ch = int(250 * z), int(190 * z)
+
+        head = tk.Frame(self, bg=th["card"])
+        head.pack(fill="x", padx=8, pady=(8, 0))
+        self.name_lbl = tk.Label(head, bg=th["card"], fg=th["fg"], font=(FONT, int(12 * min(z, 1.4)), "bold"),
+                                 cursor="hand2", anchor="e")
+        self.name_lbl.pack(side="right", fill="x", expand=True)
+        self.name_lbl.bind("<Button-1>", lambda e: app.edit_timer(data))
+        icon_label(head, "✎", lambda: app.edit_timer(data), th, size=12).pack(side="left")
+        self.mode_btn = icon_label(head, "◷" if data["mode"] == "digital" else "🔢", self.toggle_mode, th, size=12)
+        self.mode_btn.pack(side="left")
+
+        self.canvas = tk.Canvas(self, bg=th["card"], highlightthickness=0, width=self.cw, height=self.ch)
+        self.canvas.pack(padx=8, pady=4)
+        self.canvas.bind("<Double-Button-1>", lambda e: app.edit_timer(data))
+
+        ctrl = tk.Frame(self, bg=th["card"])
+        ctrl.pack(pady=(0, 12))
+        self.play = FlatButton(ctrl, "▶ התחל", self.toggle_run, th, primary=True, size=11, padx=16)
+        self.play.pack(side="right", padx=4)
+        FlatButton(ctrl, "↺", self.reset, th, size=12, padx=10).pack(side="right", padx=4)
+        self.refresh()
+
+    def toggle_mode(self):
+        self.data["mode"] = "analog" if self.data["mode"] == "digital" else "digital"
+        self.mode_btn.config(text="◷" if self.data["mode"] == "digital" else "🔢")
+        self.app.save()
+        self.draw()
+
+    def toggle_run(self):
+        if self.running:
+            self.remaining = max(0.0, self.end_at - time.monotonic())
+            self.running = False
+        else:
+            if self.remaining <= 0:
+                self.remaining = float(self.data["duration"])
+            self.end_at = time.monotonic() + self.remaining
+            self.running = True
+        self.refresh()
+
+    def reset(self):
+        self.running = False
+        self.remaining = float(self.data["duration"])
+        self.app.stop_alert(self.data["id"])
+        self.refresh()
+
+    def refresh(self):
+        self.name_lbl.config(text=self.data["name"])
+        self.play.config(text="⏸ השהה" if self.running else "▶ התחל")
+        self.draw()
+
+    def tick(self):
+        if self.running:
+            self.remaining = self.end_at - time.monotonic()
+            if self.remaining <= 0:
+                self.remaining = 0.0
+                self.running = False
+                self.refresh()
+                self.app.finish_actions(self.data["on_finish"], self.data["name"], self.data["id"])
+                return
+        if self.running or self.remaining <= 0:
+            self.draw()
+
+    def draw(self):
+        th, c = self.th, self.canvas
+        c.delete("all")
+        w, h = self.cw, self.ch
+        done = self.remaining <= 0
+        color = th["danger"] if done else th["accent"]
+        if self.data["mode"] == "digital":
+            size = max(10, int(min(w / 6.6, h / 2.2)))
+            c.create_text(w / 2, h / 2, text=fmt(self.remaining), fill=color if done else th["fg"],
+                          font=(FONT, size, "bold"))
+            total = max(1, self.data["duration"])
+            frac = max(0.0, min(1.0, self.remaining / total))
+            c.create_rectangle(10, h - 10, w - 10, h - 6, fill=th["line"], outline="")
+            if frac > 0:  # פס התקדמות שמתרוקן מימין לשמאל
+                c.create_rectangle(w - 10 - (w - 20) * frac, h - 10, w - 10, h - 6, fill=color, outline="")
+        else:
+            r = min(w, h) / 2 - 6
+            cx, cy = w / 2, h / 2
+            c.create_oval(cx - r, cy - r, cx + r, cy + r, fill=th["face"], outline=th["line"], width=2)
+            total = max(1, self.data["duration"])
+            frac = max(0.0, min(1.0, self.remaining / total))
+            pad, wd = r * 0.07, max(3, r / 14)
+            box = (cx - r + pad, cy - r + pad, cx + r - pad, cy + r - pad)
+            if frac >= 0.9999:
+                c.create_oval(*box, outline=color, width=wd)
+            elif frac > 0:
+                c.create_arc(*box, start=90, extent=-360 * frac, style="arc", outline=color, width=wd)
+            for i in range(60):
+                a = math.radians(i * 6)
+                long = i % 5 == 0
+                r1, r2 = r * (0.74 if long else 0.80), r * 0.86
+                c.create_line(cx + r1 * math.sin(a), cy - r1 * math.cos(a), cx + r2 * math.sin(a),
+                              cy - r2 * math.cos(a), fill=th["muted"] if long else th["line"], width=2 if long else 1)
+            rem = max(0.0, self.remaining)
+            sa, ma = math.radians((rem % 60) * 6), math.radians((rem / 60 % 60) * 6)
+            c.create_line(cx, cy, cx + r * 0.5 * math.sin(ma), cy - r * 0.5 * math.cos(ma), fill=th["fg"],
+                          width=max(3, r / 20), capstyle="round")
+            c.create_line(cx, cy, cx + r * 0.7 * math.sin(sa), cy - r * 0.7 * math.cos(sa), fill=color,
+                          width=max(2, r / 38), capstyle="round")
+            c.create_oval(cx - 4, cy - 4, cx + 4, cy + 4, fill=color, outline=color)
+            c.create_text(cx, cy + r * 0.42, text=fmt(self.remaining), fill=th["muted"],
+                          font=(FONT, max(8, int(r / 6.5))))
+
+
+class App:
+    def __init__(self):
+        self.cfg = load_config()
+        self.root = tk.Tk()
+        self.root.title("טיימרים")
+        self.root.geometry(self.cfg["geometry"])
+        self.root.minsize(300, 300)
+        self.root.attributes("-topmost", self.cfg["topmost"])
+        self.alerts = {}
+        self.cards = []
+        self.th = THEMES[self.cfg["theme"]]
+        self.build()
+        self.root.protocol("WM_DELETE_WINDOW", self.close)
+        self.root.bind("<Configure>", self.on_configure)
+        self.root.bind("<Control-n>", lambda e: self.add_timer())
+        self.root.after(100, self.tick)
+
+    # ---------- בניית ממשק ----------
+    def build(self):
+        old = {c.data["id"]: (c.remaining, c.running, c.end_at) for c in self.cards}
+        for w in self.root.winfo_children():
+            if not isinstance(w, tk.Toplevel):
+                w.destroy()
+        th = self.th
+        self.root.configure(bg=th["bg"])
+        bar = tk.Frame(self.root, bg=th["bg"])
+        bar.pack(fill="x", padx=12, pady=10)
+        FlatButton(bar, "＋  טיימר חדש", self.add_timer, th, primary=True, size=11).pack(side="right")
+        tools = tk.Frame(bar, bg=th["bg"])
+        tools.pack(side="left")
+        icon_label(tools, "☀" if self.cfg["theme"] == "dark" else "🌙", self.toggle_theme, th, 15, th["bg"]).pack(
+            side="left", padx=2)
+        self.pin = icon_label(tools, "📌", self.toggle_pin, th, 15, th["bg"],
+                              th["accent"] if self.cfg["topmost"] else th["muted"])
+        self.pin.pack(side="left", padx=2)
+        icon_label(tools, "A+", lambda: self.zoom(1.15), th, 12, th["bg"]).pack(side="left", padx=2)
+        icon_label(tools, "A−", lambda: self.zoom(1 / 1.15), th, 12, th["bg"]).pack(side="left", padx=2)
+
+        wrap = tk.Frame(self.root, bg=th["bg"])
+        wrap.pack(fill="both", expand=True)
+        self.scroll = tk.Canvas(wrap, bg=th["bg"], highlightthickness=0)
+        sb = tk.Scrollbar(wrap, orient="vertical", command=self.scroll.yview)
+        self.scroll.configure(yscrollcommand=sb.set)
+        sb.pack(side="left", fill="y")
+        self.scroll.pack(side="right", fill="both", expand=True)
+        self.inner = tk.Frame(self.scroll, bg=th["bg"])
+        self.win = self.scroll.create_window(0, 0, window=self.inner, anchor="ne")
+        self.inner.bind("<Configure>", lambda e: self.scroll.configure(scrollregion=self.scroll.bbox("all")))
+        self.scroll.bind("<MouseWheel>", lambda e: self.scroll.yview_scroll(-1 * (e.delta // 120), "units"))
+        self.scroll.bind("<Button-4>", lambda e: self.scroll.yview_scroll(-1, "units"))
+        self.scroll.bind("<Button-5>", lambda e: self.scroll.yview_scroll(1, "units"))
+
+        self.cards = []
+        for data in self.cfg["timers"]:
+            card = Card(self, data)
+            if data["id"] in old:
+                card.remaining, card.running, card.end_at = old[data["id"]]
+                card.refresh()
+            self.cards.append(card)
+        self.layout()
+
+    def layout(self):
+        self.root.update_idletasks()
+        W = self.scroll.winfo_width()
+        if W < 10:
+            W = self.root.winfo_width() - 20
+        self.scroll.coords(self.win, W, 0)
+        if not self.cards:
+            return
+        cw = self.cards[0].cw + 40
+        cols = max(1, W // cw)
+        for card in self.cards:
+            card.grid_forget()
+        for i, card in enumerate(self.cards):  # מימין לשמאל
+            card.grid(row=i // cols, column=cols - 1 - i % cols, padx=8, pady=8, sticky="n")
+
+    def on_configure(self, e):
+        if e.widget is self.root:
+            self._last_w = getattr(self, "_last_w", 0)
+            if abs(e.width - self._last_w) > 5:
+                self._last_w = e.width
+                self.root.after_idle(self.layout)
+
+    # ---------- פעולות ----------
+    def tick(self):
+        for c in self.cards:
+            c.tick()
+        self.root.after(100, self.tick)
+
+    def save(self):
+        save_config(self.cfg)
+
+    def add_timer(self):
+        EditDialog(self, new_timer(), is_new=True)
+
+    def edit_timer(self, data):
+        EditDialog(self, data)
+
+    def timer_saved(self, data, is_new):
+        if is_new:
+            self.cfg["timers"].append(data)
+            self.save()
+            self.build()
+            return
+        self.save()
+        for c in self.cards:
+            if c.data is data:
+                c.reset()
+                c.refresh()
+
+    def delete_timer(self, tid):
+        self.cfg["timers"] = [t for t in self.cfg["timers"] if t["id"] != tid]
+        self.stop_alert(tid)
+        self.save()
+        self.build()
+
+    def toggle_theme(self):
+        self.cfg["theme"] = "dark" if self.cfg["theme"] == "light" else "light"
+        self.th = THEMES[self.cfg["theme"]]
+        self.save()
+        self.build()
+
+    def toggle_pin(self):
+        self.cfg["topmost"] = not self.cfg["topmost"]
+        self.root.attributes("-topmost", self.cfg["topmost"])
+        self.pin.config(fg=self.th["accent"] if self.cfg["topmost"] else self.th["muted"])
+        self.save()
+
+    def zoom(self, f):
+        self.cfg["zoom"] = max(0.6, min(3.0, self.cfg["zoom"] * f))
+        self.save()
+        self.build()
+
+    # ---------- סיום ----------
+    def finish_actions(self, of, name, tid="test"):
+        if of["sound"]:
+            self.play_sound(of["sound_file"])
+        if of["open"] and of["open_path"]:
+            open_external(of["open_path"])
+        if of["popup"]:
+            self.show_alert(name, tid)
+        if not (of["popup"] or of["sound"] or of["open"]):
+            self.root.bell()
+
+    def play_sound(self, path):
+        try:
+            if sys.platform.startswith("win"):
+                import winsound
+                if path and path.lower().endswith(".wav"):
+                    winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC)
+                elif path:
+                    open_external(path)
+                else:
+                    winsound.PlaySound("SystemExclamation", winsound.SND_ALIAS | winsound.SND_ASYNC)
+            elif path:
+                open_external(path)
+            else:
+                self.root.bell()
+        except Exception:
+            self.root.bell()
+
+    def show_alert(self, name, tid):
+        old = self.alerts.get(tid)
+        if old and old.winfo_exists():
+            return
+        a = tk.Toplevel(self.root)
+        self.alerts[tid] = a
+        a.title("הזמן נגמר")
+        a.attributes("-topmost", True)
+        a.geometry("380x210")
+        a.lbl = tk.Label(a, text=f"{name}\nהזמן נגמר!", fg="white", font=(FONT, 22, "bold"))
+        a.lbl.pack(expand=True, fill="both")
+        a.btn = FlatButton(a, "סגור", lambda: self.stop_alert(tid), self.th, size=13, padx=30)
+        a.btn.pack(pady=(0, 18))
+        a.protocol("WM_DELETE_WINDOW", lambda: self.stop_alert(tid))
+        a.lift(); a.focus_force()
+        self.flash(a, True)
+
+    def flash(self, a, on):
+        if not a.winfo_exists():
+            return
+        col = "#c42b1c" if on else "#ffb900"
+        a.configure(bg=col)
+        a.lbl.configure(bg=col, fg="white" if on else "#222222")
+        a.after(450, lambda: self.flash(a, not on))
+
+    def stop_alert(self, tid):
+        a = self.alerts.pop(tid, None)
+        if a and a.winfo_exists():
+            a.destroy()
+
+    def close(self):
+        self.cfg["geometry"] = self.root.geometry().split("+")[0]
+        self.save()
+        self.root.destroy()
+
+    def run(self):
+        self.root.mainloop()
+
+
+if __name__ == "__main__":
+    App().run()
