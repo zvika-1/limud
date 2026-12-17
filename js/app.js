@@ -411,7 +411,7 @@ function renderInner() {
   $app.innerHTML = `
     <header class="topbar">
       <h1>📖 הלימוד היומי שלי</h1>
-      ${isNative ? `<button class="update-btn ${state.updateAvailable ? 'available' : ''}" data-act="update"
+      ${isNative && state.updateAvailable ? `<button class="update-btn available" data-act="update"
         title="${state.updateAvailable ? `יש גרסה חדשה: ${esc(state.updateAvailable)}` : 'עדכון האפליקציה'}" aria-label="עדכון האפליקציה">⬇</button>` : ''}
       <button class="sync-btn ${state.syncing ? 'spin' : ''} ${state.syncPending ? 'pending' : ''}" data-act="sync" title="סנכרון עם המכשירים האחרים" aria-label="סנכרון">⟳</button>
       ${state.user?.photoURL ? `<img class="avatar" src="${esc(state.user.photoURL)}" alt="" referrerpolicy="no-referrer">` : ''}
