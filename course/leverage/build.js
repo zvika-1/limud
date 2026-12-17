@@ -24,6 +24,11 @@ let btcW = 0, btcWd = "", btc10 = 0; const B = PX.BTC;
 for (let i = 1; i < B.length; i++) { const d = B[i][4] / B[i - 1][4] - 1; if (d < btcW) { btcW = d; btcWd = B[i][0]; } if (d <= -0.1) btc10++; }
 let ilsM = 0, ilsD = ""; const I = PX.ILS;
 for (let i = 1; i < I.length; i++) { const d = Math.abs(I[i][4] / I[i - 1][4] - 1); if (d > ilsM) { ilsM = d; ilsD = I[i][0]; } }
+const simIdx = (rows, L, from, to) => { const r = rows.filter(x => x[0] >= from && x[0] <= to); let v = 100, pk = 100, mdd = 0, mn = 100; const ser = [100], dates = [r[0][0]]; for (let i = 1; i < r.length; i++) { v *= Math.max(0, 1 + L * (r[i][4] / r[i - 1][4] - 1)); pk = Math.max(pk, v); mdd = Math.min(mdd, v / pk - 1); mn = Math.min(mn, v); ser.push(v); dates.push(r[i][0]); } return { end: v, mdd: mdd * 100, min: mn, ser, dates }; };
+const TA = PX.TA35, TAF = TA[0][0], TAL = TA[TA.length - 1][0];
+const TLs = [1, 2, -1, -2];
+const TALL = TLs.map(L => simIdx(TA, L, TAF, TAL)), TCOV = TLs.map(L => simIdx(TA, L, "2020-02-19", "2020-12-31")), T23 = TLs.map(L => simIdx(TA, L, "2023-01-01", TAL));
+const tname = ["ת״א 35 (פי 1)", "סימולציה פי 2", "סימולציה הפוך (מינוס פי 1)", "סימולציה הפוך (מינוס פי 2)"];
 const samp = (ser, dates, step) => ser.map((v, i) => i % step === 0 || i === ser.length - 1 ? i : -1).filter(i => i >= 0);
 
 (async () => {
@@ -152,6 +157,27 @@ const samp = (ser, dates, step) => ser.map((v, i) => i % step === 0 || i === ser
   await kit.callout(s, "תנודה קטנה לא אומרת סיכון קטן כשמכפילים אותה פי 20.", { y: 5.9, h: 0.8, icon: "FaLightbulb", color: K.accent2, fontSize: 17 });
 
   // ===== ה =====
+  s = kit.slide("דוגמה ישראלית: קרנות סל ממונפות בת״א", "בבורסה בתל אביב נסחרות קרנות סל ממונפות והפוכות על מדדים כמו ת״א 35. הפרטים לאמת בתשקיף ובאתר הבורסה.");
+  await kit.cards(s, [
+    { icon: "FaChartLine", title: "ממונפות (פי 2)", body: "קרנות שמבטיחות פי 2 על התנועה היומית של מדד, למשל ת״א 35. אותו עקרון איפוס יומי שראינו.", color: K.accent1 },
+    { icon: "FaArrowDown", title: "הפוכות (שורט)", body: "קרנות שמבטיחות את ההיפך מתנועת המדד (מינוס פי 1 או מינוס פי 2). מתאימות להימור קצר טווח ולא להחזקה.", color: K.accent3 },
+    { icon: "FaFileAlt", title: "מה לקרוא בתשקיף", body: "דמי ניהול, מנגנון האיפוס, ואזהרה מפורשת על החזקה ארוכה. יש לבדוק בתשקיף של הקרן הספציפית.", color: K.accent5 },
+  ], { cols: 3, y: 1.7, h: 3.7, bodySize: 15 });
+  await kit.callout(s, "לא נבדקו כאן שמות קרנות ותנאיהן מול הבורסה (האתר לא היה נגיש). הסימולציות בשקפים הבאים הן על מדד ת״א 35, לא על מוצר ספציפי.", { y: 5.7, h: 0.95, icon: "FaExclamationTriangle", color: K.accent3, fontSize: 15 });
+  s = kit.slide("ת״א 35: עשור, מוצר ממונף והפוך", src("ת״א 35") + ". סימולציה לפי תשואה יומית של המדד בנתוני Yahoo (" + dm(TAF) + " עד " + dm(TAL) + "). ללא עלויות.");
+  kit.badge(s, "case"); kit.tag(s, true, src("ת״א 35"));
+  kit.table(s, ["", "100 הופך ל", "ירידה מקסימלית"], TLs.map((L, i) => [tname[i], money(TALL[i].end), neg(TALL[i].mdd)]), { colW: [5.4, 3.3, 3.43], rowH: 0.5, y: 2.0, fontSize: 15 });
+  await kit.callout(s, "במשך עשור שוק שורי: הסימולציה פי 2 מצוינת, אבל כולל ירידה של כ-57 אחוזים. הסימולציה ההפוכה כמעט נמחקת: מי שהחזיק קרן הפוכה לאורך זמן איבד כמעט הכול, כי המדד עלה בעשור. לכן מוצרים כאלה אינם מיועדים להחזקה.", { y: 5.0, h: 1.8, icon: "FaExclamationTriangle", color: K.accent3, fontSize: 15 });
+  s = kit.slide("ת״א 35 בקורונה: מי הרוויח ומי הפסיד", src("ת״א 35") + ". 100 = 19.02.2020. סימולציה ללא עלויות.");
+  kit.badge(s, "case"); kit.tag(s, true, src("ת״א 35"));
+  lineChart(s, TCOV, tname, null, 1, [H.accent1, H.accent2, H.accent3, H.accent5]);
+  kit.table(s, ["", "סוף 2020", "שפל"], TLs.map((L, i) => [tname[i].replace("סימולציה ", "").replace(" (מינוס", " (מינוס"), TCOV[i].end.toFixed(0), TCOV[i].min.toFixed(0)]), { x: 9.1, y: 2.1, colW: [1.7, 1.1, 1.0], rowH: 0.5, fontSize: 12 });
+  await kit.callout(s, "ההפוכה הרוויחה בקריסה, אך נשחקה אחר כך. צריך לצאת בזמן.", { x: 9.1, y: 5.35, w: 3.8, h: 1.3, icon: "FaChartLine", color: K.accent3, fontSize: 14 });
+  s = kit.slide("ת״א 35 מאז 2023: הרווח והשחיקה", src("ת״א 35") + ". 100 = 01.01.2023. סימולציה ללא עלויות.");
+  kit.badge(s, "case"); kit.tag(s, true, src("ת״א 35"));
+  kit.table(s, ["", "100 הופך ל", "ירידה מקסימלית"], TLs.map((L, i) => [tname[i], T23[i].end.toFixed(0), neg(T23[i].mdd)]), { colW: [5.4, 3.3, 3.43], rowH: 0.5, y: 2.0, fontSize: 15 });
+  await kit.callout(s, "גם בתקופה של שוק שורי ברור, הסימולציה ההפוכה פי 2 נשחקה לכ-13 מתוך 100. התנודות היומיות שוחקות מוצרים הפוכים ואינן תלויות רק בכיוון המדד.", { y: 5.0, h: 1.5, icon: "FaLightbulb", color: K.accent2, fontSize: 15 });
+
   kit.newSection("חיים");
   kit.sectionSlide("חלק ה׳: מינוף בחיים", "משכנתא, עסק ושיקולים אישיים");
   s = kit.slide("מינוף שנראה לנו רגיל: משכנתא", "דוגמה חישובית בדויה. ללא ריבית ועלויות, כדי להמחיש את עיקרון המינוף בלבד.");
@@ -210,7 +236,7 @@ const samp = (ser, dates, step) => ser.map((v, i) => i % step === 0 || i === ser
   ], { cols: 4, y: 1.7, h: 3.8, bodySize: 15 });
   await kit.callout(s, "המצגת אינה ייעוץ השקעות. מינוף אינו מתאים לרוב המשקיעים המתחילים.", { y: 5.8, h: 0.9, icon: "FaInfoCircle", color: K.accent1, fontSize: 16 });
   s = kit.slide("נספח: מקורות ושיטות", "למרצה.");
-  by = kit.table(s, ["נתון", "סוג", "מקור / שיטה"], [["סימולציות קרן ממונפת (פי 2, פי 3)", "חישוב עצמי", `SPY מתואם (Yahoo, נמשך ${FETCH}); תשואה יומית × L; ללא עלויות ודמי ניהול`], ["ירידות מקסימליות, תקופות 2007, 2020, 2022", "חישוב עצמי", "מנתוני SPY המתואמים"], ["ביטקוין, דולר-שקל", "נתוני אמת", "Yahoo Finance, ללא עלויות"], ["מרג׳ין תחזוקה, ריביות", "הנחות לדוגמה", "ברוקרים קובעים כללים משלהם: לאמת"], ["נוסחת שחיקה", "קירוב מתמטי", "ללא הוכחה בשקף; לצורך הבנה"]], { colW: [4.6, 2.4, 5.13], rowH: 0.7, y: 1.9, fontSize: 15 });
+  by = kit.table(s, ["נתון", "סוג", "מקור / שיטה"], [["סימולציות קרן ממונפת (פי 2, פי 3)", "חישוב עצמי", `SPY מתואם (Yahoo, נמשך ${FETCH}); תשואה יומית × L; ללא עלויות ודמי ניהול`], ["ירידות מקסימליות, תקופות 2007, 2020, 2022", "חישוב עצמי", "מנתוני SPY המתואמים"], ["ביטקוין, דולר-שקל", "נתוני אמת", "Yahoo Finance, ללא עלויות"], ["מרג׳ין תחזוקה, ריביות", "הנחות לדוגמה", "ברוקרים קובעים כללים משלהם: לאמת"], ["ת״א 35: סימולציות פי 2 והפוכות", "חישוב עצמי", "Yahoo Finance, מחיר סגירה יומי של המדד; לא קרנות סל אמיתיות"], ["נוסחת שחיקה", "קירוב מתמטי", "ללא הוכחה בשקף; לצורך הבנה"]], { colW: [4.6, 2.4, 5.13], rowH: 0.7, y: 1.9, fontSize: 15 });
   await kit.callout(s, "הסימולציות אינן מוצר אמיתי: קרנות ממונפות גובות דמי ניהול ועלות מימון, ולכן התוצאות בפועל נמוכות יותר.", { y: Math.min(by + 0.2, 6.0), h: 0.9, icon: "FaExclamationTriangle", color: K.accent3, fontSize: 14 });
 
   await kit.save(path.join(__dirname, "../output/leverage.pptx"));
