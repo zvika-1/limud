@@ -492,3 +492,13 @@ button.cal-day:hover { outline: 2px solid var(--ink-2); outline-offset: 1px; }
 :root[data-style="modern"] .tabs { bottom: calc(10px + var(--sab)); padding-bottom: 0; }
 .login, .center-box { padding-top: calc(16px + var(--sat)); }
 .toast { bottom: calc(96px + var(--sab)); }
+
+/* כפתור עדכון (באפליקציית האנדרואיד) */
+.update-btn {
+  width: 36px; height: 36px; border-radius: 50%; border: 1px solid currentColor; background: transparent; color: inherit;
+  font-size: 1.1rem; line-height: 1; cursor: pointer; margin-inline-start: 8px; opacity: .85; display: flex; align-items: center; justify-content: center;
+}
+/* יש גרסה חדשה: הכפתור נצבע כתום ופועם */
+.update-btn.available { background: #f59e0b; border-color: #f59e0b; color: #fff; opacity: 1; animation: updatePulse 1.6s ease-in-out infinite; }
+@keyframes updatePulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, .6); } 50% { box-shadow: 0 0 0 7px rgba(245, 158, 11, 0); } }
+:root[data-compact] .update-btn { width: 30px; height: 30px; font-size: .95rem; }

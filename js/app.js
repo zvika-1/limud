@@ -198,7 +198,10 @@ async function start() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkNewDay(); });
   // מספר הגרסה של אפליקציית האנדרואיד (נכתב בזמן הבנייה ב-GitHub)
   if (isNative) {
-    fetch('version.txt').then((r) => (r.ok ? r.text() : '')).then((v) => { state.appVersion = v.trim(); }).catch(() => {});
+    fetch('version.txt').then((r) => (r.ok ? r.text() : '')).then((v) => { state.appVersion = v.trim(); checkForUpdate(); }).catch(() => {});
+    // בדיקת עדכון: בפתיחה, כשחוזרים לאפליקציה, וכל 6 שעות
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
+    setInterval(checkForUpdate, 6 * 60 * 60 * 1000);
   } else {
     // באתר: מספר הגרסה האחרונה שפורסמה ב-GitHub (האתר תמיד מעודכן לגרסה האחרונה)
     fetch('https://api.github.com/repos/zvika-1/limud/releases/latest')
@@ -327,6 +330,37 @@ function checkNewDay() {
 
 // ---------------- ציור המסך ----------------
 
+// ---------------- עדכון גרסה (אנדרואיד) ----------------
+
+const RELEASES_API = 'https://api.github.com/repos/zvika-1/limud/releases/latest';
+const verNum = (v) => (v || '').split('.').map(Number); // "3.10" → [3, 10]
+const isNewer = (a, b) => { const [a1, a2] = verNum(a); const [b1, b2] = verNum(b); return a1 > b1 || (a1 === b1 && a2 > b2); };
+
+let lastUpdateCheck = 0;
+async function checkForUpdate(force = false) {
+  if (!isNative || !state.appVersion) return;
+  if (!force && Date.now() - lastUpdateCheck < 10 * 60 * 1000) return; // לא יותר מפעם ב-10 דקות
+  lastUpdateCheck = Date.now();
+  try {
+    const r = await fetch(RELEASES_API, { cache: 'no-store' });
+    if (!r.ok) return;
+    const latest = (await r.json()).tag_name?.replace(/^v/, '');
+    if (!latest) return;
+    state.latestVersion = latest;
+    const had = !!state.updateAvailable;
+    state.updateAvailable = isNewer(latest, state.appVersion) ? latest : null;
+    if (had !== !!state.updateAvailable) render();
+  } catch {
+    // אין אינטרנט — ננסה בפעם הבאה
+  }
+}
+
+/** פותח את ההורדה של הגרסה החדשה בדפדפן של הטלפון */
+function openUpdateDownload(version) {
+  const url = `https://github.com/zvika-1/limud/releases/latest/download/limud-${version}.apk`;
+  window.location.href = url; // אנדרואיד פותח קישור חיצוני בדפדפן, וההורדה מתחילה
+}
+
 /** גלילת רצועת החודשים כך שהחודש המבוקש יהיה בהתחלה (מימין) */
 function scrollToMonth(slide, smooth) {
   const box = slide.parentElement;
@@ -377,6 +411,8 @@ function renderInner() {
   $app.innerHTML = `
     <header class="topbar">
       <h1>📖 הלימוד היומי שלי</h1>
+      ${isNative ? `<button class="update-btn ${state.updateAvailable ? 'available' : ''}" data-act="update"
+        title="${state.updateAvailable ? `יש גרסה חדשה: ${esc(state.updateAvailable)}` : 'עדכון האפליקציה'}" aria-label="עדכון האפליקציה">⬇</button>` : ''}
       <button class="sync-btn ${state.syncing ? 'spin' : ''} ${state.syncPending ? 'pending' : ''}" data-act="sync" title="סנכרון עם המכשירים האחרים" aria-label="סנכרון">⟳</button>
       ${state.user?.photoURL ? `<img class="avatar" src="${esc(state.user.photoURL)}" alt="" referrerpolicy="no-referrer">` : ''}
     </header>
@@ -1177,7 +1213,8 @@ function settingsView() {
   </section>
   <section class="card col">
     <h3>התקנה בטלפון</h3>
-    ${state.appVersion ? `<p>גרסת האפליקציה המותקנת: <b>${esc(state.appVersion)}</b></p>` : ''}
+    ${state.appVersion ? `<p>גרסת האפליקציה המותקנת: <b>${esc(state.appVersion)}</b>
+      ${state.updateAvailable ? ` · <button class="link" data-act="update">יש גרסה חדשה (${esc(state.updateAvailable)}) — להורדה</button>` : ''}</p>` : ''}
     <p><b>אנדרואיד (Chrome):</b> תפריט ⋮ ← "הוספה למסך הבית" / "התקנת אפליקציה".</p>
     <p><b>אייפון (Safari):</b> כפתור השיתוף ⬆️ ← "הוסף למסך הבית".</p>
   </section>
@@ -1300,6 +1337,20 @@ $app.addEventListener('click', (e) => {
       applyStyle();
       render();
       break;
+    case 'update': {
+      if (state.updateAvailable) {
+        toast(`מוריד את גרסה ${state.updateAvailable}… אחרי ההורדה פותחים את הקובץ ומתקינים`);
+        setTimeout(() => openUpdateDownload(state.updateAvailable), 600);
+        break;
+      }
+      toast('בודק אם יש עדכון…');
+      checkForUpdate(true).then(() => {
+        if (state.updateAvailable) toast(`יש גרסה חדשה: ${state.updateAvailable}. לחץ שוב על הכפתור כדי להוריד`);
+        else if (state.latestVersion) toast(`מותקנת הגרסה האחרונה (${state.appVersion}) ✓`);
+        else toast('אין חיבור לאינטרנט כרגע');
+      });
+      break;
+    }
     case 'sync': {
       if (state.syncing || !state.store) break;
       state.syncing = true;
