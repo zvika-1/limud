@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>סדר החנייה במדבר</title>
+<style>
+@font-face{font-family:'Frank Ruhl Libre';font-weight:500;src:url(fonts/frank500.ttf)}
+@font-face{font-family:'Frank Ruhl Libre';font-weight:900;src:url(fonts/frank900.ttf)}
+html,body{margin:0;background:#1b120a}
+canvas{display:block;width:100vw;height:auto;max-height:100vh}
+</style>
+</head>
+<body>
+<canvas id="c" width="1280" height="720"></canvas>
+<script>
+const W=1280,H=720,DUR=60;
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const FONT='"Frank Ruhl Libre","FreeSerif","Noto Color Emoji",serif';
+const INK='#2b1a0c';
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
+const prog=(t,a,b)=>clamp((t-a)/(b-a));
+const ease=x=>x*x*(3-2*x);
+const easeOut=x=>1-Math.pow(1-x,3);
+const backOut=x=>{const c=2.70158;return 1+c*Math.pow(x-1,3)+1.70158*Math.pow(x-1,2)};
+
+/* ---------- נייר קלף ---------- */
+const paper=(()=>{
+  const o=document.createElement('canvas');o.width=W;o.height=H;const c=o.getContext('2d');
+  let g=c.createRadialGradient(W/2,H/2,100,W/2,H/2,820);
+  g.addColorStop(0,'#f2e1b3');g.addColorStop(.6,'#e3c98d');g.addColorStop(1,'#bc9355');
+  c.fillStyle=g;c.fillRect(0,0,W,H);
+  const r=mulberry(7);
+  for(let i=0;i<16;i++){
+    const x=r()*W,y=r()*H,rad=60+r()*180;
+    const b=c.createRadialGradient(x,y,0,x,y,rad);
+    b.addColorStop(0,`rgba(125,80,30,${.05+r()*.07})`);b.addColorStop(1,'rgba(125,80,30,0)');
+    c.fillStyle=b;c.fillRect(x-rad,y-rad,rad*2,rad*2);
+  }
+  for(let i=0;i<9000;i++){
+    c.fillStyle=`rgba(${90+r()*40|0},${60+r()*30|0},30,${r()*.07})`;
+    c.fillRect(r()*W,r()*H,1+r()*2,1+r()*2);
+  }
+  c.lineWidth=1;
+  for(let i=0;i<350;i++){
+    const x=r()*W,y=r()*H,a=r()*Math.PI,l=6+r()*18;
+    c.strokeStyle=`rgba(110,75,30,${r()*.07})`;
+    c.beginPath();c.moveTo(x,y);c.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);c.stroke();
+  }
+  const v=c.createRadialGradient(W/2,H/2,H*.45,W/2,H/2,W*.62);
+  v.addColorStop(0,'rgba(60,35,10,0)');v.addColorStop(1,'rgba(60,35,10,.5)');
+  c.fillStyle=v;c.fillRect(0,0,W,H);
+  return o;
+})();
+
+/* ---------- ציורים בסיסיים ---------- */
+function wobblyRect(x,y,w,h,seed,amp=1.6,step=18){
+  const r=mulberry(seed);const pts=[];
+  const nx=Math.max(2,Math.round(w/step)),ny=Math.max(2,Math.round(h/step));
+  for(let i=0;i<nx;i++)pts.push([x+w*i/nx,y]);
+  for(let i=0;i<ny;i++)pts.push([x+w,y+h*i/ny]);
+  for(let i=0;i<nx;i++)pts.push([x+w-w*i/nx,y+h]);
+  for(let i=0;i<ny;i++)pts.push([x,y+h-h*i/ny]);
+  ctx.beginPath();
+  pts.forEach((p,i)=>{const px=p[0]+(r()-.5)*amp*2,py=p[1]+(r()-.5)*amp*2;i?ctx.lineTo(px,py):ctx.moveTo(px,py)});
+  ctx.closePath();
+}
+function tent(x,y,s,tone){
+  const w=34*s,h=26*s;
+  ctx.fillStyle='rgba(40,25,10,.22)';
+  ctx.beginPath();ctx.ellipse(x+2*s,y+1,w*.6,3.5*s,0,0,7);ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x-w/2,y);ctx.lineTo(x-w*.07,y-h);ctx.lineTo(x+w*.07,y-h);ctx.lineTo(x+w/2,y);ctx.closePath();
+  ctx.fillStyle=tone||'#4b3526';ctx.fill();
+  ctx.lineWidth=1.4;ctx.strokeStyle='#22140a';ctx.stroke();
+  ctx.strokeStyle='rgba(255,230,180,.22)';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(x-w*.22,y);ctx.lineTo(x-w*.05,y-h);ctx.moveTo(x+w*.22,y);ctx.lineTo(x+w*.05,y-h);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(x-w*.13,y);ctx.lineTo(x,y-h*.6);ctx.lineTo(x+w*.13,y);ctx.closePath();
+  ctx.fillStyle='#160c05';ctx.fill();
+  ctx.strokeStyle='#22140a';ctx.lineWidth=1.4;
+  ctx.beginPath();ctx.moveTo(x,y-h);ctx.lineTo(x,y-h-5*s);ctx.stroke();
+}
+function fitText(txt,maxW,size,weight=900){
+  let s=size;ctx.font=`${weight} ${s}px ${FONT}`;
+  while(ctx.measureText(txt).width>maxW&&s>9){s-=1;ctx.font=`${weight} ${s}px ${FONT}`}
+  return s;
+}
+function plaque(cx,cy,txt,maxW,size,col){
+  ctx.save();
+  const s=fitText(txt,maxW-22,size);
+  const tw=ctx.measureText(txt).width;const w=tw+26,h=s+10;
+  wobblyRect(cx-w/2,cy-h/2,w,h,txt.length*13+5,1,12);
+  ctx.fillStyle='#f4e6bd';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=INK;ctx.stroke();
+  ctx.fillStyle=col;ctx.fillRect(cx+w/2-7,cy-h/2+3,4,h-6);
+  ctx.fillStyle=INK;ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText(txt,cx-3,cy+1);
+  ctx.restore();
+}
+function flag(px,py,fw,fh,emoji,color,t,sc){
+  ctx.save();ctx.translate(px,py);ctx.scale(sc,sc);
+  ctx.strokeStyle='#4a2f14';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-(fh*2.1));ctx.stroke();
+  ctx.fillStyle='#d8b04a';ctx.beginPath();ctx.arc(0,-(fh*2.1),3.5,0,7);ctx.fill();
+  const top=-(fh*2.05),N=14;
+  ctx.beginPath();
+  for(let i=0;i<=N;i++){const u=i/N;ctx.lineTo(u*fw,top+Math.sin(t*4+u*5)*3.2*u)}
+  for(let i=N;i>=0;i--){const u=i/N;ctx.lineTo(u*fw,top+fh+Math.sin(t*4+u*5)*3.2*u)}
+  ctx.closePath();ctx.fillStyle=color;ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=INK;ctx.stroke();
+  ctx.font=`${fh*.7}px "Noto Color Emoji"`;ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText(emoji,fw*.52,top+fh*.54+Math.sin(t*4+2.5)*1.5);
+  ctx.restore();
+}
+function cloud(cx,cy,s,a,glow){
+  ctx.save();ctx.globalAlpha*=a;
+  ctx.shadowColor=`rgba(255,215,110,${glow})`;ctx.shadowBlur=26*s;
+  ctx.fillStyle='rgba(255,255,255,.88)';
+  [[-26,6,16],[-9,-8,21],[13,-4,19],[28,7,15],[0,8,19]].forEach(([dx,dy,r])=>{
+    ctx.beginPath();ctx.arc(cx+dx*s,cy+dy*s,r*s,0,7);ctx.fill();
+  });
+  ctx.restore();
+}
+
+/* ---------- המשכן ---------- */
+function mishkan(t,rise){
+  const cx=640,cy=320,w=200,h=100,x=cx-w/2,y=cy-h/2;
+  ctx.save();
+  ctx.fillStyle='rgba(40,25,10,.2)';ctx.fillRect(x+5,y+6,w,h);
+  wobblyRect(x,y,w,h,99,1.2,22);ctx.fillStyle='rgba(250,243,224,.96)';ctx.fill();
+  ctx.lineWidth=3;ctx.strokeStyle=INK;ctx.stroke();
+  // עמודי החצר
+  ctx.fillStyle='#b9bcc4';ctx.strokeStyle=INK;ctx.lineWidth=1;
+  for(let i=0;i<=10;i++){const px=x+w*i/10;[y,y+h].forEach(py=>{ctx.beginPath();ctx.arc(px,py,3,0,7);ctx.fill();ctx.stroke()})}
+  for(let i=1;i<5;i++){const py=y+h*i/5;[x,x+w].forEach(px=>{ctx.beginPath();ctx.arc(px,py,3,0,7);ctx.fill();ctx.stroke()})}
+  // שער החצר במזרח (תכלת-ארגמן-תולעת)
+  ['#3d7cc4','#7a2a8c','#c4352b'].forEach((c,i)=>{ctx.fillStyle=c;ctx.fillRect(x+w-5,cy-21+i*14,10,13)});
+  ctx.strokeStyle=INK;ctx.lineWidth=1.5;ctx.strokeRect(x+w-5,cy-21,10,42);
+  // האוהל (קודש וקודש הקודשים)
+  wobblyRect(x+14,cy-21,96,42,31,1,24);ctx.fillStyle='#8a5a2c';ctx.fill();ctx.lineWidth=2.4;ctx.strokeStyle=INK;ctx.stroke();
+  ctx.strokeStyle='rgba(255,225,150,.55)';ctx.lineWidth=1.4;
+  for(let i=1;i<6;i++){ctx.beginPath();ctx.moveTo(x+14+i*16,cy-21);ctx.lineTo(x+14+i*16,cy+21);ctx.stroke()}
+  ctx.fillStyle='#e2b844';ctx.fillRect(x+22,cy-8,14,16);ctx.strokeStyle=INK;ctx.lineWidth=1.4;ctx.strokeRect(x+22,cy-8,14,16);
+  // כיור ומזבח
+  ctx.beginPath();ctx.arc(x+138,cy,8,0,7);ctx.fillStyle='#d6a15a';ctx.fill();ctx.stroke();
+  ctx.fillStyle='#a8512a';ctx.fillRect(x+158,cy-11,22,22);ctx.strokeRect(x+158,cy-11,22,22);
+  ctx.fillStyle='#ffb347';ctx.beginPath();ctx.arc(x+169+Math.sin(t*9)*.8,cy-1,4+Math.sin(t*11)*.6,0,7);ctx.fill();
+  ctx.restore();
+  // ענן הכבוד
+  cloud(cx-34,cy-6-rise*38,1.1+rise*.1,.5+rise*.3,.5+rise*.5);
+}
+
+/* ---------- מבנה השבטים ---------- */
+const GRP={Y:0,GM:1,R:2,K:3,E:4,D:5};
+const B=[];
+function blk(o){B.push(Object.assign({sc:1,cols:3,rows:2,flagW:0,t0:0,group:null,seed:B.length*37+11},o));return o}
+const cs=[15,20.75,26.5,32.25];            // תחילת כל מחנה
+// מזרח – יהודה
+blk({id:'yissachar',name:'יששכר',camp:'E',x:990,y:30,w:270,h:180,col:'#2b5aa5',cols:5,rows:3,sc:1.25,t0:cs[0]+.9});
+blk({id:'yehuda',name:'יהודה',camp:'E',x:990,y:226,w:270,h:180,col:'#3c8fc9',cols:3,rows:3,sc:1.25,t0:cs[0]+.2,lead:{emoji:'🦁',color:'#e0a92b',fw:58,fh:42},group:GRP.Y});
+blk({id:'zevulun',name:'זבולון',camp:'E',x:990,y:422,w:270,h:180,col:'#d9d2bd',cols:5,rows:3,sc:1.25,t0:cs[0]+1.4});
+// דרום – ראובן
+blk({id:'shimon',name:'שמעון',camp:'S',x:345,y:505,w:190,h:120,col:'#2e8b57',cols:4,rows:2,sc:.95,t0:cs[1]+.9});
+blk({id:'reuven',name:'ראובן',camp:'S',x:545,y:505,w:190,h:120,col:'#c0392b',cols:3,rows:2,sc:.82,t0:cs[1]+.2,lead:{emoji:'🧑',color:'#c9473a',fw:46,fh:33},group:GRP.R});
+blk({id:'gad',name:'גד',camp:'S',x:745,y:505,w:190,h:120,col:'#8a8f98',cols:4,rows:2,sc:.95,t0:cs[1]+1.4});
+// מערב – אפרים
+blk({id:'menashe',name:'מנשה',camp:'W',x:20,y:30,w:270,h:180,col:'#5b4a3a',cols:5,rows:3,sc:1.25,t0:cs[2]+.9});
+blk({id:'efraim',name:'אפרים',camp:'W',x:20,y:226,w:270,h:180,col:'#333',cols:3,rows:3,sc:1.25,t0:cs[2]+.2,lead:{emoji:'🐂',color:'#8d6e63',fw:58,fh:42},group:GRP.E});
+blk({id:'binyamin',name:'בנימין',camp:'W',x:20,y:422,w:270,h:180,col:'#8e44ad',cols:5,rows:3,sc:1.25,t0:cs[2]+1.4});
+// צפון – דן
+blk({id:'asher',name:'אשר',camp:'N',x:345,y:30,w:190,h:106,col:'#e08e0b',cols:4,rows:2,sc:.95,t0:cs[3]+.9});
+blk({id:'dan',name:'דן',camp:'N',x:545,y:30,w:190,h:106,col:'#1f6f8b',cols:3,rows:2,sc:.82,t0:cs[3]+.2,lead:{emoji:'🦅',color:'#3a7ca5',fw:46,fh:33},group:GRP.D});
+blk({id:'naftali',name:'נפתלי',camp:'N',x:745,y:30,w:190,h:106,col:'#a23b72',cols:4,rows:2,sc:.95,t0:cs[3]+1.4});
+// הלויים
+blk({id:'moshe',name:'משה ואהרן',camp:'L',x:760,y:255,w:100,h:130,col:'#f0e9d2',cols:2,rows:3,sc:.7,t0:10});
+blk({id:'gershon',name:'גרשון',camp:'L',x:430,y:255,w:90,h:130,col:'#6b8e9b',cols:2,rows:3,sc:.7,t0:10.6,group:GRP.GM});
+blk({id:'kehat',name:'קהת',camp:'L',x:560,y:395,w:160,h:52,col:'#9a7b4f',cols:5,rows:1,sc:.58,t0:11.2,group:GRP.K});
+blk({id:'merari',name:'מררי',camp:'L',x:560,y:203,w:160,h:52,col:'#7a9a6b',cols:5,rows:1,sc:.58,t0:11.8,group:GRP.GM});
+
+/* ---------- מסלולי עמעום והארה ---------- */
+const JT=[40.5,42.5,44.5,46.5,48.5,50.5];  // תחילת כל שלב במסע
+const campOrder=['E','S','W','N'];
+function mkTrack(ev){return t=>{let v=ev[0][1];for(let i=1;i<ev.length;i++){const[et,e]=ev[i];if(t>=et){const pv=ev[i-1][1];v=pv+(e-pv)*ease(clamp((t-et)/.6))}else break}return v}}
+B.forEach(b=>{
+  const d=[[0,1]],g=[[0,0]];
+  cs.forEach((s,i)=>{const f=b.camp===campOrder[i];d.push([s,f?1:(b.camp==='L'?.7:.55)]);g.push([s,f?1:0])});
+  d.push([38,.8]);g.push([38,0]);
+  JT.forEach((s,k)=>{
+    const v=b.group===null?.45:(b.group<k?.8:b.group===k?1:.45);
+    d.push([s,v]);g.push([s,b.group===k?1:0]);
+  });
+  d.push([52.5,1]);g.push([52.5,0]);
+  b.dim=mkTrack(d);b.glow=mkTrack(g);
+});
+
+/* ---------- ציור גוש שבט ---------- */
+function drawBlock(b,t,mapA){
+  const ap=prog(t,b.t0,b.t0+.7);if(ap<=0)return;
+  const cx=b.x+b.w/2,cy=b.y+b.h/2;
+  const dim=b.dim(t),glow=b.glow(t);
+  ctx.save();
+  ctx.globalAlpha=mapA*easeOut(ap)*dim;
+  const sc=.88+.12*backOut(ap);
+  ctx.translate(cx,cy+(1-ap)*14);ctx.scale(sc,sc);ctx.translate(-cx,-cy);
+  // הילה
+  if(glow>.01){
+    ctx.save();
+    ctx.shadowColor=`rgba(255,196,60,${.9*glow})`;ctx.shadowBlur=(26+8*Math.sin(t*5))*glow;
+    wobblyRect(b.x,b.y,b.w,b.h,b.seed,1.6);ctx.fillStyle=`rgba(255,214,110,${.55*glow})`;ctx.fill();
+    ctx.restore();
+  }
+  wobblyRect(b.x,b.y,b.w,b.h,b.seed,1.6);
+  ctx.fillStyle='rgba(222,180,112,.5)';ctx.fill();
+  ctx.setLineDash([7,4]);ctx.lineWidth=2.2;ctx.strokeStyle=glow>.3?'#7a4a10':'rgba(60,38,18,.85)';ctx.stroke();ctx.setLineDash([]);
+  // אוהלים
+  const res=b.lead?(b.w>200?96:80):0;
+  const ax=b.x+8+res,aw=b.w-16-res,ay=b.y+(b.h>100?24:20),ah=b.h-ay+b.y-6;
+  const cw=aw/b.cols,ch=ah/b.rows;
+  const rr=mulberry(b.seed+5);
+  const march=b.group!==null&&t>=JT[b.group]&&t<(JT[b.group+1]||52.5);
+  let i=0;
+  for(let r=0;r<b.rows;r++)for(let c=0;c<b.cols;c++){
+    const jx=(rr()-.5)*5,jy=(rr()-.5)*4;
+    const bob=march?-Math.abs(Math.sin((t-JT[b.group])*7+i*.8))*4:0;
+    tent(ax+cw*(c+.5)+jx,ay+ch*(r+1)-4+jy+bob,b.sc,r%2?'#56402e':null);i++;
+  }
+  // דגל המחנה
+  if(b.lead){
+    const L=b.lead,fl=prog(t,b.t0+.3,b.t0+1.0);
+    const big=b.w>200;
+    ctx.save();ctx.globalAlpha*=easeOut(fl);
+    flag(b.x+(big?24:20),b.y+b.h-8,L.fw,L.fh,L.emoji,L.color,t,1+.3*glow);
+    ctx.restore();
+  }
+  ctx.globalAlpha=mapA*easeOut(ap)*Math.max(dim,.75);
+  plaque(cx,b.y,b.name,b.w-14,b.w>200?24:(b.w>120?21:17),b.col);
+  ctx.restore();
+}
+
+/* ---------- תוויות כיוון ---------- */
+const DIR=[
+  {txt:'מזרח',x:925,y:320,t0:cs[0]-.5,sun:true},
+  {txt:'דרום',x:640,y:478,t0:cs[1]-.5},
+  {txt:'מערב',x:352,y:320,t0:cs[2]-.5},
+  {txt:'צפון',x:640,y:172,t0:cs[3]-.5}
+];
+function drawDirs(t,mapA){
+  DIR.forEach(d=>{
+    const a=prog(t,d.t0,d.t0+.8);if(a<=0)return;
+    ctx.save();ctx.globalAlpha=mapA*a*(t>52.5?.9:.9);
+    ctx.font=`900 30px ${FONT}`;ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillStyle='#5a3414';ctx.fillText(d.txt,d.x,d.y);
+    if(d.sun){
+      ctx.strokeStyle='#b8741a';ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(d.x,d.y-34,8,0,7);ctx.fillStyle='#f2c14e';ctx.fill();ctx.stroke();
+      for(let i=0;i<8;i++){const an=i*Math.PI/4+t*.6;ctx.beginPath();ctx.moveTo(d.x+Math.cos(an)*12,d.y-34+Math.sin(an)*12);ctx.lineTo(d.x+Math.cos(an)*17,d.y-34+Math.sin(an)*17);ctx.stroke()}
+    }
+    ctx.restore();
+  });
+}
+
+/* ---------- תגיות סדר המסע ---------- */
+const BADGE={gershon:[470,422],merari:[742,226],kehat:[742,424]};
+const HEB=['א','ב','ג','ד','ה','ו'];
+function drawBadges(t,mapA){
+  B.forEach(b=>{
+    if(b.group===null)return;
+    const k=b.group,a=prog(t,JT[k],JT[k]+.6);if(a<=0)return;
+    const o=BADGE[b.id]||[b.x+b.w/2,b.y+b.h/2],cx=o[0],cy=o[1],s=backOut(a);
+    ctx.save();ctx.globalAlpha=mapA*clamp(a*2);ctx.translate(cx,cy);ctx.scale(s,s);ctx.rotate(-.12);
+    ctx.shadowColor='rgba(0,0,0,.35)';ctx.shadowBlur=8;ctx.shadowOffsetY=3;
+    ctx.beginPath();ctx.arc(0,0,25,0,7);ctx.fillStyle='#8f1d1d';ctx.fill();
+    ctx.shadowColor='transparent';
+    ctx.lineWidth=3;ctx.strokeStyle='#f4e2b0';ctx.stroke();
+    ctx.lineWidth=1.6;ctx.strokeStyle='#4a0c0c';ctx.beginPath();ctx.arc(0,0,29,0,7);ctx.stroke();
+    ctx.font=`900 34px ${FONT}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#f8ebc4';
+    ctx.fillText(HEB[k],0,3);
+    ctx.restore();
+  });
+}
+
+/* ---------- אבק במדבר ---------- */
+const dust=(()=>{const r=mulberry(3);return Array.from({length:46},()=>({x:r()*W,y:r()*H,v:10+r()*28,p:r()*6,s:1+r()*2.4}))})();
+function drawDust(t,a){
+  ctx.save();
+  dust.forEach(d=>{
+    const x=((d.x-t*d.v)%W+W)%W,y=d.y+Math.sin(t*.8+d.p)*10;
+    ctx.fillStyle=`rgba(255,235,190,${.35*a})`;ctx.beginPath();ctx.arc(x,y,d.s,0,7);ctx.fill();
+  });ctx.restore();
+}
+
+/* ---------- קרני י״ב השבטים (סיום) ---------- */
+function drawRays(t,a){
+  if(a<=0)return;
+  ctx.save();ctx.translate(640,320);ctx.rotate(t*.08);
+  for(let i=0;i<12;i++){
+    ctx.rotate(Math.PI*2/12);
+    const g=ctx.createLinearGradient(0,0,0,-520);
+    g.addColorStop(0,`rgba(255,205,90,${.85*a})`);g.addColorStop(1,'rgba(255,214,110,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(-14,0);ctx.lineTo(14,0);ctx.lineTo(60,-560);ctx.lineTo(-60,-560);ctx.closePath();ctx.fill();
+  }
+  ctx.restore();
+  const g=ctx.createRadialGradient(640,320,10,640,320,230);
+  g.addColorStop(0,`rgba(255,226,140,${.55*a*(.8+.2*Math.sin(t*3))})`);g.addColorStop(1,'rgba(255,226,140,0)');
+  ctx.fillStyle=g;ctx.fillRect(400,100,480,440);
+}
+
+/* ---------- מסגרת ---------- */
+function frame(){
+  ctx.save();
+  ctx.strokeStyle='rgba(60,35,12,.9)';ctx.lineWidth=3;ctx.strokeRect(6,6,W-12,H-12);
+  ctx.lineWidth=1.2;ctx.strokeRect(12,12,W-24,H-24);
+  ctx.restore();
+}
+
+/* ---------- כתוביות (מגילה) ---------- */
+const CAPS=[
+  {a:6.0,b:10,l:['״מִנֶּגֶד סָבִיב לְאֹהֶל מוֹעֵד יַחֲנוּ״ (במדבר ב׳, ב׳)','במרכז המחנה עומד המשכן, ומסביב לו חונים כולם']},
+  {a:10,b:15,l:['סביב המשכן חונים הלויים, שומרי המשכן','משה ואהרן במזרח · גרשון במערב · קהת בדרום · מררי בצפון']},
+  {a:15,b:20.75,l:['במזרח — דגל מחנה יהודה 🦁','יהודה באמצע, ולצדו יששכר וזבולון']},
+  {a:20.75,b:26.5,l:['בדרום — דגל מחנה ראובן 🧑','ראובן באמצע, ולצדו שמעון וגד']},
+  {a:26.5,b:32.25,l:['במערב — דגל מחנה אפרים 🐂','אפרים באמצע, ולצדו מנשה ובנימין']},
+  {a:32.25,b:38,l:['בצפון — דגל מחנה דן 🦅','דן באמצע, ולצדו אשר ונפתלי']},
+  {a:38,b:40.5,l:['וכשהענן עולה — יוצאים למסע!','גם בדרך יש סדר קבוע']},
+  {a:40.5,b:42.5,l:['ראשון יוצא דגל מחנה יהודה','יהודה, יששכר וזבולון פותחים את המסע']},
+  {a:42.5,b:44.5,l:['אחריו — גרשון ומררי','הם נושאים את יריעות המשכן, הקרשים והעמודים']},
+  {a:44.5,b:46.5,l:['אחריהם — דגל מחנה ראובן','ראובן, שמעון וגד']},
+  {a:46.5,b:48.5,l:['אחריו — בני קהת','הם נושאים את כלי המשכן: הארון, השולחן, המנורה והמזבחות']},
+  {a:48.5,b:50.5,l:['אחריהם — דגל מחנה אפרים','אפרים, מנשה ובנימין']},
+  {a:50.5,b:52.8,l:['ודן אחרון — מאסף לכל המחנות','דן, אשר ונפתלי סוגרים את המסע']},
+  {a:52.8,b:59.2,l:['ארבעה דגלים · שנים עשר שבטים · משכן אחד באמצע','״אִישׁ עַל דִּגְלוֹ״ — וה׳ שוכן בתוכם']}
+];
+function scroll(x,y,w,h){
+  ctx.save();
+  ctx.shadowColor='rgba(30,15,0,.4)';ctx.shadowBlur=14;ctx.shadowOffsetY=4;
+  ctx.fillStyle='#f5e7bd';ctx.fillRect(x,y+5,w,h-10);
+  ctx.shadowColor='transparent';
+  ctx.strokeStyle='#7a5530';ctx.lineWidth=1.6;
+  ctx.beginPath();ctx.moveTo(x,y+5);ctx.lineTo(x+w,y+5);ctx.moveTo(x,y+h-5);ctx.lineTo(x+w,y+h-5);ctx.stroke();
+  [x,x+w].forEach(ex=>{
+    ctx.beginPath();ctx.ellipse(ex,y+h/2,12,h/2,0,0,7);ctx.fillStyle='#d8bb83';ctx.fill();ctx.strokeStyle='#6a4521';ctx.lineWidth=2;ctx.stroke();
+    ctx.beginPath();ctx.ellipse(ex,y+h/2,5,h/2-9,0,0,7);ctx.fillStyle='#a98448';ctx.fill();
+  });
+  ctx.restore();
+}
+function drawCaption(t){
+  const c=CAPS.find(c=>t>=c.a&&t<c.b);if(!c)return;
+  const a=Math.min(prog(t,c.a,c.a+.45),1-prog(t,c.b-.3,c.b));
+  ctx.save();ctx.globalAlpha=a;
+  ctx.translate(0,(1-easeOut(prog(t,c.a,c.a+.45)))*12);
+  scroll(110,634,1060,76);
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=INK;
+  const s1=fitText(c.l[0],980,29,900);ctx.fillText(c.l[0],640,659);
+  fitText(c.l[1],980,22,500);ctx.fillText(c.l[1],640,689);
+  ctx.restore();
+}
+
+/* ---------- סצנת הכותרת ---------- */
+function dunePath(base,amp,ph,col){
+  ctx.beginPath();ctx.moveTo(0,H);
+  for(let x=0;x<=W;x+=8)ctx.lineTo(x,base+amp*Math.sin(x/190+ph)+amp*.35*Math.sin(x/67+ph*2));
+  ctx.lineTo(W,H);ctx.closePath();ctx.fillStyle=col;ctx.fill();
+}
+function drawTitle(t,alpha){
+  ctx.save();ctx.globalAlpha=alpha;
+  let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#e8c887');g.addColorStop(.55,'#f2ad62');g.addColorStop(1,'#d98b44');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  // שמש עולה
+  const sy=470-prog(t,0,5)*60;
+  const sg=ctx.createRadialGradient(640,sy,10,640,sy,420);sg.addColorStop(0,'rgba(255,245,200,.95)');sg.addColorStop(.25,'rgba(255,214,120,.5)');sg.addColorStop(1,'rgba(255,200,100,0)');
+  ctx.fillStyle=sg;ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#fff4c8';ctx.beginPath();ctx.arc(640,sy,64,0,7);ctx.fill();
+  ctx.save();ctx.translate(640,sy);ctx.rotate(t*.1);ctx.strokeStyle='rgba(255,240,180,.5)';ctx.lineWidth=3;
+  for(let i=0;i<24;i++){ctx.rotate(Math.PI/12);ctx.beginPath();ctx.moveTo(80,0);ctx.lineTo(130+(i%2)*40,0);ctx.stroke()}
+  ctx.restore();
+  dunePath(520,22,.5,'#c98f4d');
+  // אוהלים רחוקים
+  const r=mulberry(21);
+  for(let i=0;i<16;i++){const x=80+i*74+r()*20;const y=545+Math.sin(x/190+1.1)*14+ (i%3)*14;tent(x,y,.95+(i%3)*.12,'#3b281a')}
+  dunePath(640,24,2.2,'#a96f35');
+  for(let i=0;i<7;i++){const x=120+i*180+r()*30;tent(x,675+(i%2)*12,1.5,'#2a1a0e')}
+  // שלט הכותרת
+  const a1=prog(t,.5,1.6),a2=prog(t,1.4,2.5),a3=prog(t,2.5,3.5);
+  ctx.globalAlpha=alpha*easeOut(a1);
+  ctx.save();ctx.shadowColor='rgba(30,15,0,.45)';ctx.shadowBlur=22;ctx.shadowOffsetY=8;
+  wobblyRect(190,62,900,300,77,2.2,30);ctx.fillStyle='#f4e5ba';ctx.fill();ctx.restore();
+  wobblyRect(190,62,900,300,77,2.2,30);ctx.lineWidth=4;ctx.strokeStyle=INK;ctx.stroke();
+  wobblyRect(204,76,872,272,78,1.5,30);ctx.lineWidth=1.5;ctx.strokeStyle='rgba(60,35,12,.7)';ctx.stroke();
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=INK;
+  ctx.font=`900 118px ${FONT}`;ctx.globalAlpha=alpha*easeOut(a1);ctx.fillText('סדר החנייה',640,163+(1-easeOut(a1))*14);
+  ctx.font=`900 58px ${FONT}`;ctx.globalAlpha=alpha*easeOut(a2);ctx.fillText('של בני ישראל במדבר',640,257+(1-easeOut(a2))*12);
+  ctx.font=`500 31px ${FONT}`;ctx.fillStyle='#6a3d16';ctx.globalAlpha=alpha*easeOut(a3);ctx.fillText('ספר במדבר, פרק ב׳  ·  ״אִישׁ עַל דִּגְלוֹ בְאֹתֹת״',640,319);
+  ctx.restore();
+}
+
+/* ---------- הרכבת הפריים ---------- */
+function render(t){
+  ctx.direction='rtl';
+  ctx.clearRect(0,0,W,H);
+  ctx.drawImage(paper,0,0);
+  const mapA=prog(t,5,6.4);
+  if(mapA>0){
+    const fin=prog(t,52.5,54);
+    drawRays(t,fin);
+    const ms=prog(t,6.0,7.2);
+    ctx.save();ctx.globalAlpha=mapA*easeOut(ms);
+    const rise=ease(prog(t,38,41));
+    mishkan(t,rise);
+    ctx.restore();
+    B.forEach(b=>drawBlock(b,t,mapA));
+    drawDirs(t,mapA);
+    drawBadges(t,mapA);
+    drawDust(t,mapA);
+  }
+  if(t<6.5)drawTitle(t,1-prog(t,5,6.4));
+  frame();
+  if(t>=6)drawCaption(t);
+  // דעיכה לסיום
+  const fo=prog(t,58.8,60);
+  if(fo>0){ctx.fillStyle=`rgba(27,18,10,${fo})`;ctx.fillRect(0,0,W,H)}
+}
+window.render=render;window.DUR=DUR;
+window.ready=Promise.all([
+  document.fonts.load(`900 40px "Frank Ruhl Libre"`),document.fonts.load(`500 40px "Frank Ruhl Libre"`),
+  document.fonts.load('30px "Noto Color Emoji"','🦁')
+]).then(()=>true);
+/* ניגון חי בדפדפן */
+if(!location.hash.includes('render')){
+  window.ready.then(()=>{const t0=performance.now();(function loop(){const t=((performance.now()-t0)/1000)%(DUR+1.5);render(Math.min(t,DUR));requestAnimationFrame(loop)})()});
+}
+</script>
+</body>
+</html>
