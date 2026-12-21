@@ -16,7 +16,7 @@ canvas{display:block;width:100vw;height:auto;max-height:100vh}
 <script type="module">
 import * as THREE from 'three';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-const W=1280,H=720,DUR=80;
+const W=1280,H=720,DUR=92;
 const out=document.getElementById('c'),ctx=out.getContext('2d');
 const FONT='"Frank Ruhl Libre","FreeSerif","Noto Color Emoji",serif';
 const INK='#2b1a0c';
@@ -67,13 +67,14 @@ const groundTex=(()=>{
 })();
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(1500,1500),new THREE.MeshStandardMaterial({map:groundTex,roughness:1}));
 ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
-// דיונות רחוקות
+// דיונות רחוקות (עוקבות אחרי המצלמה לאט)
+const duneG=new THREE.Group();scene.add(duneG);
 {
   const r=mulberry(12),dm=new THREE.MeshStandardMaterial({color:'#d2a869',roughness:1});
-  for(let i=0;i<26;i++){
-    const a=r()*Math.PI*2,d=240+r()*260;
+  for(let i=0;i<30;i++){
+    const a=r()*Math.PI*2,d=340+r()*220;
     const m=new THREE.Mesh(new THREE.SphereGeometry(1,24,14),dm);
-    m.position.set(Math.cos(a)*d,-10,Math.sin(a)*d);m.scale.set(60+r()*90,16+r()*22,40+r()*60);m.rotation.y=r()*3;scene.add(m);
+    m.position.set(Math.cos(a)*d,-10,Math.sin(a)*d);m.scale.set(60+r()*90,14+r()*18,40+r()*60);m.rotation.y=r()*3;duneG.add(m);
   }
 }
 
@@ -87,7 +88,7 @@ const doorMat=new THREE.MeshStandardMaterial({color:'#120905',roughness:1});
 
 /* ================= יחידות (שבטים/לויים) ================= */
 const U=[];const rnd=mulberry(91);
-const START=[37,41,45,49,53,57],FDG=[7,10,10,8,11,8],V=3.2,TM=37,FX0=92,GSP=40;
+const START=[37,41,45,49,53,57],FDG=[8,16,16,14,17,9],V=4,TM=37,FX0=92,GSP=38;
 const frontX=t=>FX0+V*Math.max(0,t-TM);
 const slotX=(g,t)=>frontX(t)-GSP*g;
 const TRIBE={
@@ -110,7 +111,7 @@ function tribe(key,g,cx,cz,mz,t0,lead){
     const mr=Math.floor(i/3);
     camps.push([cx+(i%5-2)*4.6,cz+(Math.floor(i/5)-1)*4.6]);
     kinds.push(mr===0?'horse':mr===4?'cart':'walk');
-    rels.push([mr===4?-24:-2-4*mr,mz+((i%3)-1)*4.6]);
+    rels.push([mr===4?-23:-2-4*mr,mz+((i%3)-1)*4.6]);
   }
   return addUnit({key,name:TRIBE[key][0],col:TRIBE[key][1],g,camps,rels,kinds,t0,pad:[cx,cz,25,16],lead,mz});
 }
@@ -124,7 +125,7 @@ const CAMPS=[
   {id:'W',g:4,tribes:[['menashe',-58,-18,-16],['efraim',-58,0,0],['binyamin',-58,18,16]]},
   {id:'N',g:5,tribes:[['asher',-26,-33,-16],['dan',0,-33,0],['naftali',26,-33,16]]}
 ];
-const FLAGS={yehuda:['🦁','#e0a92b'],reuven:['🧑','#c9473a'],efraim:['🐂','#8d6e63'],dan:['🦅','#3a7ca5']};
+const FLAGS={yehuda:['🦁','#58b4e6'],reuven:['mandrake','#c0392b'],efraim:['🐂','#121212'],dan:['🐍','#0f3fa8']};
 CAMPS.forEach((c,k)=>c.tribes.forEach(([key,x,z,mz],j)=>{
   const lead=!!FLAGS[key];
   tribe(key,c.g,x,z,mz,cs[k]+(lead?0:(j===0?.7:1.2)),lead);
@@ -175,8 +176,22 @@ function bannerTex(emoji,color){
   return textTex(256,176,(g,w,h)=>{
     g.fillStyle=color;g.fillRect(0,0,w,h);
     g.lineWidth=12;g.strokeStyle='#2b1a0c';g.strokeRect(6,6,w-12,h-12);
-    g.lineWidth=3;g.strokeStyle='rgba(255,230,160,.8)';g.strokeRect(22,22,w-44,h-44);
-    g.font='104px "Noto Color Emoji"';g.textAlign='center';g.textBaseline='middle';g.fillText(emoji,w/2,h/2+8);
+    g.lineWidth=3;g.strokeStyle='rgba(255,230,160,.85)';g.strokeRect(22,22,w-44,h-44);
+    g.beginPath();g.arc(w/2,h/2+2,62,0,7);g.fillStyle='rgba(250,240,214,.92)';g.fill();
+    if(emoji==='mandrake'){
+      // דודאים: עלים ירוקים ופירות צהובים־כתומים עגולים
+      const cx=w/2,cy=h/2+10;
+      g.fillStyle='#2f8a3e';g.strokeStyle='#14501f';g.lineWidth=3;
+      [[-34,-6,-.9],[-18,-22,-.45],[0,-28,0],[18,-22,.45],[34,-6,.9],[-26,10,-1.3],[26,10,1.3]].forEach(([dx,dy,r])=>{
+        g.save();g.translate(cx+dx,cy+dy);g.rotate(r);g.beginPath();g.ellipse(0,-8,11,24,0,0,7);g.fill();g.stroke();g.restore();
+      });
+      [[-14,12],[10,6],[0,24]].forEach(([dx,dy],i)=>{
+        const fr=g.createRadialGradient(cx+dx-4,cy+dy-4,2,cx+dx,cy+dy,13);fr.addColorStop(0,'#ffe27a');fr.addColorStop(1,'#d98a14');
+        g.beginPath();g.arc(cx+dx,cy+dy,13,0,7);g.fillStyle=fr;g.fill();g.lineWidth=2.5;g.strokeStyle='#8a4a08';g.stroke();
+      });
+    }else{
+      g.font='92px "Noto Color Emoji"';g.textAlign='center';g.textBaseline='middle';g.fillText(emoji,w/2,h/2+8);
+    }
   });
 }
 function padTex(col,w,d){
@@ -298,9 +313,22 @@ U.forEach(u=>u.tents.forEach(tn=>{
 // פרשים נושאי דגלים (בראש כל מחנה)
 const flagBearers={};
 U.forEach(u=>{if(u.flag){
-  const a={g:u.g,camp:[u.cc[0]+5,u.cc[1]+3],rel:[7,0],d:-.5,kind:'horse',tint:'#d8a93a',k:-1,ph:1,unit:u,bearer:true};
+  const a={g:u.g,camp:[u.cc[0]+5,u.cc[1]+3],rel:[5.5,0],d:-.5,kind:'horse',tint:'#d8a93a',k:-1,ph:1,unit:u,bearer:true};
   AG.horse.push(a);flagBearers[u.g]=a;u.flagAgent=a;
 }});
+// זמני קיפול ויציאה לכל סוכן. מי שהיה צריך ללכת אחורה ממתין עד שהשיירה עוברת אותו
+[...AG.walk,...AG.horse,...AG.cart].forEach(a=>{
+  const fd=FDG[a.g];let ms=START[a.g]+1.8+(a.bearer?-.5:a.d)*1.2;
+  const need=TM+(a.camp[0]+4-a.rel[0]-FX0+GSP*a.g)/V-fd;
+  if(need>ms)ms=need;
+  a.ms=ms;a.fd=fd;a.fs=a.bearer?ms-1.1:ms-1.8-a.d*.2;
+});
+{
+  const all=[...AG.walk,...AG.horse,...AG.cart],efMax=Math.max(...all.filter(a=>a.g===4).map(a=>a.ms));
+  all.filter(a=>a.g===5).forEach(a=>{const m=efMax+.55*FDG[4];if(m>a.ms){a.ms=m;a.fs=a.bearer?m-1.1:m-1.8-a.d*.2}});
+}
+const GS=[0,1,2,3,4,5].map(g=>Math.min(...[...AG.walk,...AG.horse,...AG.cart].filter(a=>a.g===g).map(a=>a.fs)));
+U.forEach(u=>{u.S=u.tents.reduce((s,tn)=>s+tn.agent.fs,0)/u.tents.length});
 // נושאי הארון, השולחן והמנורה (בני קהת)
 const LITTER=[[0,0,'#2f63b5','ark'],[-7,-9,'#b0302a','table'],[-7,9,'#6d2a86','menorah']];
 const litters=LITTER.map(([x,z,c,sh],i)=>{
@@ -364,44 +392,40 @@ function kfVal(t,idx){
   });
 }
 const mixC=(a,b,k)=>({pos:a.pos.map((v,i)=>lerp(v,b.pos[i],k)),look:a.look.map((v,i)=>lerp(v,b.look[i],k))});
-const GC=[[58,0],[0,0],[0,33],[0,7],[-58,0],[0,-33]];
-function gCenter(g,t){
-  const S=START[g],p=ease(prog(t,S+2.2,S+2.2+FDG[g]));
-  return [lerp(GC[g][0],slotX(g,t)-12,p),lerp(GC[g][1],0,p)];
-}
+let GCEN=[[58,0],[0,0],[0,33],[0,7],[-58,0],[0,-33]];
 function focusCam(t){
   const k=(t-TM)/4,g=clamp(Math.floor(k),0,5),prev=Math.max(0,g-1);
   const b=g===0?1:ease(prog(t,START[g]-.6,START[g]+1.4));
-  const c0=gCenter(prev,t),c1=gCenter(g,t);
+  const c0=GCEN[prev],c1=GCEN[g];
   const f=[lerp(c0[0],c1[0],b),lerp(c0[1],c1[1],b)];
   return {pos:[f[0]-20,60,f[1]+78],look:[f[0],0,f[1]]};
 }
 function tourCam(t){
-  const s=ease(prog(t,66,75)),fx=frontX(t)-12-(GSP*5)*s;
+  const s=ease(prog(t,75.5,83.5)),fx=frontX(t)-12-(GSP*5)*s;
   return {pos:[fx-24,15,40],look:[fx+10,3,0]};
 }
-function finalCam(t){const xc=frontX(t)-92;return {pos:[xc,150,128],look:[xc,0,0]}}
+function finalCam(t){const xc=frontX(t)-88;return {pos:[xc,88,172],look:[xc,0,0]}}
 function camAt(t){
   if(t<35)return {pos:kfVal(t,1),look:kfVal(t,2)};
   const ov={pos:[0,108,96],look:[0,0,0]};
   let c=mixC(ov,focusCam(t),ease(prog(t,36,38.6)));
-  const kt=ease(prog(t,65,68.5));if(kt>0)c=mixC(c,tourCam(t),kt);
-  const kf=ease(prog(t,75,78.6));if(kf>0)c=mixC(c,finalCam(t),kf);
+  const kt=ease(prog(t,74,77.5));if(kt>0)c=mixC(c,tourCam(t),kt);
+  const kf=ease(prog(t,82.5,86));if(kf>0)c=mixC(c,finalCam(t),kf);
   return c;
 }
 
 /* ================= מצב סוכן ================= */
 function agentState(a,t){
-  const S=START[a.g],ms=S+1.8+a.d*1.2,fd=FDG[a.g];
+  const fd=FDG[a.g],S=START[a.g];
   let q;
   if(a.litter!==undefined){
     const ms2=S+2.4+a.litter*.4;
-    q=tt=>{const r=litters[a.litter].userData.rel,p=ease(clamp((tt-ms2)/fd));return [lerp(-3+r[0]*0,slotX(3,tt)+r[0],p)+a.off[0],lerp(0,r[1],p)+a.off[1]]};
-  }else q=tt=>{const p=ease(clamp((tt-ms)/fd));return [lerp(a.camp[0],slotX(a.g,tt)+a.rel[0],p),lerp(a.camp[1],a.rel[1],p)]};
+    q=tt=>{const r=litters[a.litter].userData.rel,p=ease(clamp((tt-ms2)/fd));return [lerp(-3,slotX(3,tt)+r[0],p)+a.off[0],lerp(0,r[1],p)+a.off[1]]};
+  }else q=tt=>{const p=ease(clamp((tt-a.ms)/fd));return [lerp(a.camp[0],slotX(a.g,tt)+a.rel[0],p),lerp(a.camp[1],a.rel[1],p)]};
   const [x,z]=q(t),[x2,z2]=q(t+.08);
   const dx=(x2-x)/.08,dz=(z2-z)/.08,spd=Math.hypot(dx,dz),w=clamp(spd/1.2);
   const yaw=Math.atan2(-dz,dx)*w;
-  const app=a.litter!==undefined?backOut(prog(t,S+.2,S+.9)):a.bearer?backOut(prog(t,S+.1,S+.8)):backOut(prog(t,S+a.d+.55,S+a.d+1.15));
+  const app=a.litter!==undefined?backOut(prog(t,S+.2,S+.9)):a.bearer?backOut(prog(t,a.fs+.1,a.fs+.8)):backOut(prog(t,a.fs+.55,a.fs+1.15));
   return {x,z,yaw,spd,app:Math.max(.0001,app)};
 }
 
@@ -410,12 +434,17 @@ const dummy=new THREE.Object3D(),mB=new THREE.Matrix4(),mT=new THREE.Matrix4(),m
 function baseM(x,y,z,yaw,s){dummy.position.set(x,y,z);dummy.rotation.set(0,yaw,0);dummy.scale.setScalar(s);dummy.updateMatrix();mB.copy(dummy.matrix)}
 function legM(hy,ang){mT.makeTranslation(0,hy,0);mR.makeRotationZ(ang);return mL.copy(mB).multiply(mT).multiply(mR)}
 function update(t){
-  // אוהלים: מתקפלים וניעלמים
+  // מצבי כל הסוכנים + מרכזי קבוצות ויחידות
+  const gs=[0,1,2,3,4,5].map(()=>[0,0,0]);
+  [AG.walk,AG.horse,AG.cart].forEach(arr=>arr.forEach(a=>{a._st=agentState(a,t);const q=gs[a.g];q[0]+=a._st.x;q[1]+=a._st.z;q[2]++}));
+  GCEN=gs.map(q=>[q[0]/q[2],q[1]/q[2]]);
+  U.forEach(u=>{let sx=0,sz=0,pm=0;u.tents.forEach(tn=>{const a=tn.agent;sx+=a._st.x;sz+=a._st.z;pm+=ease(clamp((t-a.ms)/a.fd))});const n=u.tents.length;u.cen=[sx/n,sz/n];u.pm=pm/n});
+  // אוהלים: מתקפלים ונעלמים
   U.forEach(u=>u.tents.forEach(tn=>{
-    const S=START[u.g],a=backOut(prog(t,tn.a,tn.a+.55));
-    const f=ease(prog(t,S+tn.d,S+tn.d+1.0)),gone=t>S+tn.d+1.1;
-    const s=gone?.0001:Math.max(.0001,a);
-    dummy.position.set(tn.camp[0],-(1-clamp(a,0,1))*1.2,tn.camp[1]);dummy.rotation.set(0,0,0);
+    const a=tn.agent,ap=backOut(prog(t,tn.a,tn.a+.55));
+    const f=ease(prog(t,a.fs,a.fs+1.0)),gone=t>a.fs+1.1;
+    const s=gone?.0001:Math.max(.0001,ap);
+    dummy.position.set(tn.camp[0],-(1-clamp(ap,0,1))*1.2,tn.camp[1]);dummy.rotation.set(0,0,0);
     dummy.scale.set(s*lerp(1,1.3,f),s*lerp(1,.08,f),s*lerp(1,1.3,f));dummy.updateMatrix();
     tentsMesh.setMatrixAt(tn.k,dummy.matrix);doorsMesh.setMatrixAt(tn.k,dummy.matrix);
   }));
@@ -435,26 +464,23 @@ function update(t){
   cloudLight.intensity=90+Math.sin(t*2)*15;
   // הולכים
   AG.walk.forEach((a,i)=>{
-    const st=agentState(a,t),w=clamp(st.spd/2.5);
-    const y=Math.abs(Math.sin(t*6.5+a.ph))*.16*w;
-    baseM(st.x,y,st.z,st.yaw,st.app);
+    const st=a._st,w=clamp(st.spd/2.5);
+    baseM(st.x,Math.abs(Math.sin(t*6.5+a.ph))*.16*w,st.z,st.yaw,st.app);
     mTunic.setMatrixAt(i,mB);mHead.setMatrixAt(i,mB);
     const sw=Math.sin(t*6.5+a.ph)*.7*w;
     mLegL.setMatrixAt(i,legM(.64,sw));mLegR.setMatrixAt(i,legM(.64,-sw));
   });
   // פרשים
   AG.horse.forEach((a,i)=>{
-    const st=agentState(a,t),w=clamp(st.spd/2.5);
-    const y=Math.abs(Math.sin(t*4.6+a.ph))*.14*w;
-    baseM(st.x,y,st.z,st.yaw,st.app);
+    const st=a._st,w=clamp(st.spd/2.5);
+    baseM(st.x,Math.abs(Math.sin(t*4.6+a.ph))*.14*w,st.z,st.yaw,st.app);
     mHorse.setMatrixAt(i,mB);mRT.setMatrixAt(i,mB);mRH.setMatrixAt(i,mB);
     const sw=Math.sin(t*4.6+a.ph)*.55*w;
     mHF.setMatrixAt(i,legM(1.45,sw));mHR.setMatrixAt(i,legM(1.45,-sw));
-    a._st=st;
   });
   // עגלות
   AG.cart.forEach((a,i)=>{
-    const st=agentState(a,t),w=clamp(st.spd/2.5);
+    const st=a._st,w=clamp(st.spd/2.5);
     baseM(st.x,Math.abs(Math.sin(t*4+a.ph))*.08*w,st.z,st.yaw,st.app);mCart.setMatrixAt(i,mB);
   });
   [mTunic,mHead,mLegL,mLegR,mHorse,mHF,mHR,mRT,mRH,mCart].forEach(m=>m.instanceMatrix.needsUpdate=true);
@@ -464,33 +490,29 @@ function update(t){
     const S=START[1],ms=S+1.8+i*.35,p=ease(clamp((t-ms)/FDG[1]));
     const x=lerp(-6,slotX(1,t)-6,p),z=lerp((i-1)*3,(i-1)*9,p);
     w.visible=wa>.01;w.scale.setScalar(Math.max(.001,wa)*1.2);
-    const mv=clamp((t-ms)/1.2)*clamp(1);
-    w.position.set(x,Math.abs(Math.sin(t*4+i))*.06*mv,z);
+    w.position.set(x,Math.abs(Math.sin(t*4+i))*.06*clamp((t-ms)/1.2),z);
   });
   // נושאי כלי הקודש
   litters.forEach((l,i)=>{
     const S=START[3],ms=S+2.4+i*.4,p=ease(clamp((t-ms)/FDG[3])),r=l.userData.rel;
     const lf=ease(prog(t,S+.6,S+1.8));
-    l.position.set(lerp(-3,slotX(3,t)+r[0],p),-1.35*(1-lf)+Math.abs(Math.sin(t*6.5))*.1*clamp(lf*(p>0&&p<1.01?1:1)),lerp(0,r[1],p));
+    l.position.set(lerp(-3,slotX(3,t)+r[0],p),-1.35*(1-lf)+Math.abs(Math.sin(t*6.5))*.1*lf,lerp(0,r[1],p));
   });
   // משטחים, תוויות, דגלים
   U.forEach(u=>{
-    const S=START[u.g],pg=ease(prog(t,S+2.2,S+2.2+FDG[u.g]));
-    const ap=prog(t,u.t0,u.t0+.7);
-    const cx=lerp(u.cc[0],slotX(u.g,t)+u.mc[0],pg),cz=lerp(u.cc[1],u.mc[1],pg);
-    u.padMat.opacity=easeOut(ap)*(1-prog(t,S,S+1.4));u.padMesh.visible=u.padMat.opacity>.01;
+    const ap=prog(t,u.t0,u.t0+.7),[cx,cz]=u.cen;
+    u.padMat.opacity=easeOut(ap)*(1-prog(t,u.S-.3,u.S+1.7));u.padMesh.visible=u.padMat.opacity>.01;
     const la=easeOut(prog(t,u.t0+.1,u.t0+.7));
-    u.label.visible=la>.02;u.label.material.opacity=la;{const k=lerp(1,.68,pg),bw=u.levite?8.5:11;u.label.scale.set(bw*k,bw*k/4,1)}
-    u.label.position.set(cx,lerp(u.levite?4.6:6.2,u.levite?7.6:8.8,pg)+Math.sin(t*2+u.t0)*.2+(1-la)*2,cz);
+    u.label.visible=la>.02;u.label.material.opacity=la;
+    u.label.position.set(cx,lerp(u.levite?4.6:6.2,u.levite?7.6:8.8,u.pm)+Math.sin(t*2+u.t0)*.2+(1-la)*2,cz);
+    {const k=lerp(1,.68,u.pm),bw=u.levite?8.5:11;u.label.scale.set(bw*k,bw*k/4,1)}
     if(u.flag){
-      const fa=backOut(prog(t,u.t0+.4,u.t0+1.4));
+      const fa=backOut(prog(t,u.t0+.4,u.t0+1.4)),ba=u.flagAgent;
       u.flag.grp.visible=fa>.01;
-      const pf=ease(prog(t,S+.8,S+2.2)),ha=u.flagAgent._st;
-      const hx=ha?ha.x:cx,hz=ha?ha.z:cz;
-      const sc=lerp(1,.62,pf);
+      const pf=ease(prog(t,ba.fs+.8,ba.fs+2.2)),hx=ba._st.x,hz=ba._st.z,sc=lerp(1,.62,pf);
       u.flag.grp.scale.set(sc,Math.max(.001,fa)*sc,sc);
       u.flag.grp.position.set(lerp(u.cc[0],hx,pf),pf*2.7,lerp(u.cc[1],hz,pf));
-      u.flag.grp.rotation.y=Math.PI*ease(prog(t,S+2.2,S+3));
+      u.flag.grp.rotation.y=Math.PI*ease(prog(t,ba.ms+.4,ba.ms+1.2));
       const pa=u.flag.cloth.geometry.attributes.position,b=u.flag.base;
       for(let i=0;i<pa.count;i++){
         const x=b[i*3],y=b[i*3+1];
@@ -501,13 +523,11 @@ function update(t){
     }
   });
   // תגיות סדר
-  const BA=[[58,24,0],[0,17,0],[0,24,33],[0,17,7],[-58,24,0],[0,24,-33]];
+  const BAY=[26,19,26,19,26,26];
   badges.forEach((b,g)=>{
-    const a=backOut(prog(t,START[g]-.5,START[g]+.3));
+    const a=backOut(prog(t,GS[g]-.5,GS[g]+.3));
     b.visible=a>.01;b.material.opacity=clamp(a*2);
-    const p=ease(prog(t,START[g]+2.2,START[g]+2.2+FDG[g]));
-    const x=lerp(BA[g][0],slotX(g,t)-8,p),z=lerp(BA[g][2],0,p);
-    b.position.set(x,BA[g][1]+(g===0||g===2||g===4||g===5?2:0)+Math.sin(t*3+g)*.35,z);
+    b.position.set(GCEN[g][0],BAY[g]+Math.sin(t*3+g)*.35,GCEN[g][1]);
     const s=5.4*Math.max(.01,a);b.scale.set(s,s,1);
   });
   compass.forEach((s,i)=>{
@@ -521,6 +541,7 @@ function update(t){
     pa.setXYZ(i,cxx+x,d[1]+Math.sin(t*.9+i)*.4,d[2]+cam.look[2]);
   }
   pa.needsUpdate=true;
+  duneG.position.x=cxx*.85;
   camera.position.set(...cam.pos);camera.lookAt(...cam.look);
   sun.target.position.set(cam.look[0],0,cam.look[2]);
   sun.position.set(cam.look[0]-70,95,cam.look[2]+75);
@@ -556,19 +577,19 @@ const CAPS=[
   {a:6.2,b:10,l:['״מִנֶּגֶד סָבִיב לְאֹהֶל מוֹעֵד יַחֲנוּ״ (במדבר ב׳, ב׳)','במרכז המחנה עומד המשכן, ומעליו ענן הכבוד']},
   {a:10,b:14.5,l:['סביב המשכן חונים הלויים, שומרי המשכן','משה ואהרן במזרח · גרשון במערב · קהת בדרום · מררי בצפון']},
   {a:14.5,b:19.25,l:['במזרח — דגל מחנה יהודה 🦁','יהודה באמצע, ולצדו יששכר וזבולון']},
-  {a:19.25,b:24,l:['בדרום — דגל מחנה ראובן 🧑','ראובן באמצע, ולצדו שמעון וגד']},
+  {a:19.25,b:24,l:['בדרום — דגל מחנה ראובן 🌿','ראובן באמצע, ולצדו שמעון וגד']},
   {a:24,b:28.75,l:['במערב — דגל מחנה אפרים 🐂','אפרים באמצע, ולצדו מנשה ובנימין']},
-  {a:28.75,b:33.5,l:['בצפון — דגל מחנה דן 🦅','דן באמצע, ולצדו אשר ונפתלי']},
+  {a:28.75,b:33.5,l:['בצפון — דגל מחנה דן 🐍','דן באמצע, ולצדו אשר ונפתלי']},
   {a:33.5,b:37,l:['וכשהענן עולה — מקפלים את האוהלים ויוצאים למסע!','גם בדרך יש סדר קבוע']},
   {a:37,b:41,l:['ראשון יוצא דגל מחנה יהודה','פרש נושא את הדגל, ואחריו יהודה, יששכר וזבולון']},
   {a:41,b:45,l:['אחריו — גרשון ומררי','עגלות נושאות את קרשי המשכן, היריעות והעמודים']},
   {a:45,b:49,l:['אחריהם — דגל מחנה ראובן','ראובן, שמעון וגד']},
   {a:49,b:53,l:['אחריו — בני קהת','הם נושאים על הכתף את הארון, השולחן והמנורה']},
   {a:53,b:57,l:['אחריהם — דגל מחנה אפרים','אפרים, מנשה ובנימין']},
-  {a:57,b:61,l:['ודן אחרון — מאסף לכל המחנות','דן, אשר ונפתלי סוגרים את המסע']},
-  {a:61,b:67,l:['״כַּאֲשֶׁר יַחֲנוּ כֵּן יִסָּעוּ״ (במדבר ב׳, י״ז)','כל אחד צועד במקומו, לפי הדגל שלו']},
-  {a:67,b:74.4,l:['והענן מוביל — כל העם צועד אחריו','יום אחרי יום, במדבר, בסדר הקבוע']},
-  {a:74.4,b:79.2,l:['ארבעה דגלים · שנים עשר שבטים · משכן אחד באמצע','״אִישׁ עַל דִּגְלוֹ״ — וה׳ שוכן בתוכם']}
+  {a:57,b:70,l:['ודן אחרון — מאסף לכל המחנות','ממתינים עד שמחנה אפרים עובר, ואז מצטרפים בסוף השיירה']},
+  {a:70,b:75,l:['״כַּאֲשֶׁר יַחֲנוּ כֵּן יִסָּעוּ״ (במדבר ב׳, י״ז)','כל אחד צועד במקומו, לפי הדגל שלו']},
+  {a:75,b:83,l:['והענן מוביל — כל העם צועד אחריו','יום אחרי יום, במדבר, בסדר הקבוע']},
+  {a:83,b:91,l:['ארבעה דגלים · שנים עשר שבטים · משכן אחד באמצע','״אִישׁ עַל דִּגְלוֹ״ — וה׳ שוכן בתוכם']}
 ];
 function drawCaption(t){
   const c=CAPS.find(c=>t>=c.a&&t<c.b);if(!c)return;
@@ -617,7 +638,7 @@ function render(t){
   drawTitle(t,1-prog(t,5.1,6.2));
   frame();
   if(t>=6.2)drawCaption(t);
-  const fo=prog(t,78.8,80);
+  const fo=prog(t,90.8,92);
   if(fo>0){ctx.fillStyle=`rgba(27,18,10,${fo})`;ctx.fillRect(0,0,W,H)}
 }
 window.render=render;window.ready=Promise.resolve(true);window.DUR=DUR;
