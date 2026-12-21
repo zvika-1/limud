@@ -2,7 +2,7 @@ const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), http = require('http');
 const out = process.argv[2];
 const times = process.argv[3] ? process.argv[3].split(',').map(Number) : null;
-const FPS = 24, DUR = 60;
+const FPS = 24, DUR = 80;
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.ttf': 'font/ttf' };
 const srv = http.createServer((q, s) => {
   const f = path.join(__dirname, q.url.split('?')[0].replace(/^\/$/, '/index.html'));

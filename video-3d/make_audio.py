@@ -1,5 +1,5 @@
 import numpy as np, wave
-SR=44100; DUR=60
+SR=44100; DUR=80
 N=SR*DUR
 out=np.zeros(N)
 rng=np.random.default_rng(5)
@@ -31,11 +31,11 @@ while t<DUR-2:
     if k%8==0: pluck(t,m-24 if m>60 else m-12,.35,3)
     t+=step;k+=1
 # פעמון בכל תחילת שלב
-for ts in [6.2,10,14.5,19.25,24,28.75,33.5,36,38.4,40.8,43.2,45.6,48,50.6,53.4]:
+for ts in [6.2,10,14.5,19.25,24,28.75,33.5,37,41,45,49,53,57,61,67,74.4]:
     bell(ts,86,.2)
 # תוף מסגרת
 tt=6.0
-while tt<57: drum(tt,.45); drum(tt+.84,.22) if int(tt/1.68)%2 else None; tt+=1.68
+while tt<77: drum(tt,.45); drum(tt+.84,.22) if int(tt/1.68)%2 else None; tt+=1.68
 # דרון
 t=np.arange(N)/SR
 drone=.07*np.sin(2*np.pi*hz(38)*t)+.04*np.sin(2*np.pi*hz(45)*t)+.02*np.sin(2*np.pi*hz(50)*t)
