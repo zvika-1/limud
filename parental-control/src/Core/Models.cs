@@ -1,0 +1,104 @@
+namespace FamilyGuard.Core;
+
+public enum Role { Child, Guest, Parent }
+public enum GrantKind { Time, App, Internet }
+
+/// <summary>טווח שעות באותו יום, בדקות מחצות. End=1440 פירושו עד חצות.</summary>
+public record TimeRange(int Start, int End)
+{
+    public bool Contains(int minute) => minute >= Start && minute < End;
+}
+
+public class AppRule
+{
+    public string Exe { get; set; } = "";
+    /// <summary>null = חסום לגמרי. מספר = מותר עד כמות הדקות הזו ביום.</summary>
+    public int? DailyMinutes { get; set; }
+}
+
+/// <summary>הגדרות של משתמש אחד. ימים: 0=ראשון ... 6=שבת.</summary>
+public class UserPolicy
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string DisplayName { get; set; } = "";
+    public string WindowsUser { get; set; } = "";
+    public Role Role { get; set; } = Role.Child;
+    public bool Enabled { get; set; } = true;
+    public string Theme { get; set; } = "clean";
+
+    /// <summary>יום שאינו מופיע = מותר כל היום. רשימה ריקה = אסור כל היום.</summary>
+    public Dictionary<int, List<TimeRange>> Hours { get; set; } = new();
+    /// <summary>יום שאינו מופיע = בלי מכסה יומית.</summary>
+    public Dictionary<int, int> DailyMinutes { get; set; } = new();
+    public int? WeeklyMinutes { get; set; }
+
+    public bool InternetEnabled { get; set; } = true;
+    public List<AppRule> Apps { get; set; } = new();
+
+    /// <summary>מצב שיעורי בית: רק התוכנות שברשימה מותרות.</summary>
+    public bool HomeworkMode { get; set; }
+    public List<string> HomeworkApps { get; set; } = new();
+}
+
+public class FamilyConfig
+{
+    public string? ParentHash { get; set; }
+    public string? RecoveryHash { get; set; }
+    public string TimeZoneId { get; set; } = TimeZoneInfo.Local.Id;
+    public List<int> WarnMinutes { get; set; } = new() { 5, 1 };
+    public int RetentionDays { get; set; } = 60;
+    public List<UserPolicy> Users { get; set; } = new();
+}
+
+public class Grant
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string UserId { get; set; } = "";
+    public GrantKind Kind { get; set; }
+    public string Value { get; set; } = "";
+    public DateTimeOffset Until { get; set; }
+}
+
+/// <summary>השהיה (הכול פתוח) או נעילה יזומה. UserId="*" = כולם.</summary>
+public class Override
+{
+    public string UserId { get; set; } = "*";
+    public DateTimeOffset Until { get; set; }
+}
+
+public class TimeRequest
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string UserId { get; set; } = "";
+    public string UserName { get; set; } = "";
+    public GrantKind Kind { get; set; }
+    public string Value { get; set; } = "";
+    public string Reason { get; set; } = "";
+    public DateTimeOffset At { get; set; }
+}
+
+public class AuditEntry
+{
+    public DateTimeOffset At { get; set; }
+    public string User { get; set; } = "";
+    public string Text { get; set; } = "";
+}
+
+public class DayUsage
+{
+    public double Minutes { get; set; }
+    public Dictionary<string, double> Apps { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+public class FamilyState
+{
+    /// <summary>מזהה משתמש ← תאריך yyyy-MM-dd ← שימוש.</summary>
+    public Dictionary<string, Dictionary<string, DayUsage>> Usage { get; set; } = new();
+    public List<Grant> Grants { get; set; } = new();
+    public List<Override> Pauses { get; set; } = new();
+    public List<Override> Locks { get; set; } = new();
+    public List<Override> NoInternet { get; set; } = new();
+    public List<TimeRequest> Requests { get; set; } = new();
+    public List<AuditEntry> Audit { get; set; } = new();
+    public DateTimeOffset LastSeen { get; set; }
+}

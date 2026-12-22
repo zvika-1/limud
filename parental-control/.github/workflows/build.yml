@@ -1,0 +1,49 @@
+# בודק, בונה את קובץ ההתקנה, ומנסה אותו על Windows אמיתי. תג v* מפרסם גרסה.
+name: Build
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+permissions:
+  contents: write
+env:
+  AVALONIA_TELEMETRY_OPTOUT: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet test tests/Core.Tests
+      - run: dotnet run --project tests/App.Check -- shots
+      - name: Publish
+        shell: pwsh
+        run: |
+          foreach ($p in 'Service','App') {
+            dotnet publish src/$p -c Release -r win-x64 --self-contained -o dist/app
+            if ($LASTEXITCODE) { exit 1 }
+          }
+      - name: Installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc installer\setup.iss
+      - name: Try it on this machine
+        shell: pwsh
+        run: tests/windows/smoke.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: FamilyGuard
+          path: |
+            dist/FamilyGuard-Setup.exe
+            shots/*.png
+            install.log
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with: { files: dist/FamilyGuard-Setup.exe }
