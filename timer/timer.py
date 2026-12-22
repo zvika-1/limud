@@ -284,6 +284,7 @@ class Card(tk.Frame):
         icon_label(head, "✎", lambda: app.edit_timer(data), th, size=12).pack(side="left")
         self.mode_btn = icon_label(head, "◷" if data["mode"] == "digital" else "🔢", self.toggle_mode, th, size=12)
         self.mode_btn.pack(side="left")
+        icon_label(head, "▣", lambda: app.toggle_mini(data["id"]), th, size=12).pack(side="left")
 
         self.canvas = tk.Canvas(self, bg=th["card"], highlightthickness=0, width=self.cw, height=self.ch)
         self.canvas.pack(padx=8, pady=4)
@@ -336,14 +337,15 @@ class Card(tk.Frame):
         if self.running or self.remaining <= 0:
             self.draw()
 
-    def draw(self):
-        th, c = self.th, self.canvas
+    def draw(self, c=None, w=None, h=None):
+        th = self.th
+        c = c or self.canvas
         c.delete("all")
-        w, h = self.cw, self.ch
+        w, h = w or self.cw, h or self.ch
         done = self.remaining <= 0
         color = th["danger"] if done else th["accent"]
         if self.data["mode"] == "digital":
-            size = max(10, int(min(w / 6.6, h / 2.2)))
+            size = max(10, int(min(w / 7.2, h / 2.2)))
             c.create_text(w / 2, h / 2, text=fmt(self.remaining), fill=color if done else th["fg"],
                           font=(FONT, size, "bold"))
             total = max(1, self.data["duration"])
@@ -380,6 +382,92 @@ class Card(tk.Frame):
                           font=(FONT, max(8, int(r / 6.5))))
 
 
+class Mini(tk.Toplevel):
+    """ריבוע צף קטן: ללא מסגרת, תמיד מעל, נגרר בעכבר, ומשנים גודל בפינה."""
+
+    def __init__(self, app, tid, x, y):
+        super().__init__(app.root)
+        self.app, self.tid = app, tid
+        th = app.th
+        self.size = int(app.cfg.get("mini_size", 190))
+        self.overrideredirect(True)
+        self.attributes("-topmost", True)
+        self.configure(bg=th["accent"])
+        self.geometry(f"{self.size}x{self.size}+{x}+{y}")
+        body = tk.Frame(self, bg=th["card"])
+        body.pack(fill="both", expand=True, padx=2, pady=2)
+
+        top = tk.Frame(body, bg=th["card"])
+        top.pack(fill="x", side="top")
+        icon_label(top, "✕", self.close, th, size=10).pack(side="left")
+        self.name = tk.Label(top, bg=th["card"], fg=th["muted"], font=(FONT, 10, "bold"), anchor="e")
+        self.name.pack(side="right", fill="x", expand=True, padx=4)
+
+        bottom = tk.Frame(body, bg=th["card"])
+        bottom.pack(fill="x", side="bottom")
+        self.play = icon_label(bottom, "▶", self.toggle, th, size=14)
+        self.play.pack(side="left", expand=True)
+        grip = tk.Label(bottom, text="◢", bg=th["card"], fg=th["muted"], cursor="sizing", font=(FONT, 10))
+        grip.pack(side="right")
+        grip.bind("<Button-1>", self._grip_press)
+        grip.bind("<B1-Motion>", self._grip_move)
+        grip.bind("<ButtonRelease-1>", self._grip_release)
+
+        self.canvas = tk.Canvas(body, bg=th["card"], highlightthickness=0)
+        self.canvas.pack(fill="both", expand=True)
+        for w in (body, top, self.name, bottom, self.canvas):  # גרירה מכל מקום ריק
+            w.bind("<Button-1>", self._drag_press)
+            w.bind("<B1-Motion>", self._drag_move)
+        self.canvas.bind("<MouseWheel>", lambda e: self._resize(self.size + (12 if e.delta > 0 else -12)))
+        self.canvas.bind("<Button-4>", lambda e: self._resize(self.size + 12))
+        self.canvas.bind("<Button-5>", lambda e: self._resize(self.size - 12))
+        self.update_view()
+
+    def _drag_press(self, e):
+        self._dx, self._dy = e.x_root - self.winfo_x(), e.y_root - self.winfo_y()
+
+    def _drag_move(self, e):
+        self.geometry(f"+{e.x_root - self._dx}+{e.y_root - self._dy}")
+
+    def _grip_press(self, e):
+        self._gx, self._gs = e.x_root, self.size
+
+    def _grip_move(self, e):
+        self._resize(self._gs + e.x_root - self._gx, save=False)
+
+    def _grip_release(self, e):
+        self.app.cfg["mini_size"] = self.size
+        self.app.save()
+
+    def _resize(self, n, save=True):
+        self.size = max(120, min(520, int(n)))
+        self.geometry(f"{self.size}x{self.size}")
+        if save:
+            self.app.cfg["mini_size"] = self.size
+            self.app.save()
+        self.update_view()
+
+    def toggle(self):
+        card = self.app.card_for(self.tid)
+        if card:
+            card.toggle_run()
+
+    def close(self):
+        self.app.minis.pop(self.tid, None)
+        self.destroy()
+
+    def update_view(self):
+        card = self.app.card_for(self.tid)
+        if not card:
+            self.close()
+            return
+        self.name.config(text=card.data["name"])
+        self.play.config(text="⏸" if card.running else "▶")
+        w, h = self.canvas.winfo_width(), self.canvas.winfo_height()
+        if w > 20 and h > 20:
+            card.draw(self.canvas, w, h)
+
+
 class App:
     def __init__(self):
         self.cfg = load_config()
@@ -389,6 +477,7 @@ class App:
         self.root.minsize(300, 300)
         self.root.attributes("-topmost", self.cfg["topmost"])
         self.alerts = {}
+        self.minis = {}
         self.cards = []
         self.th = THEMES[self.cfg["theme"]]
         self.build()
@@ -467,7 +556,20 @@ class App:
     def tick(self):
         for c in self.cards:
             c.tick()
+        for m in list(self.minis.values()):
+            m.update_view()
         self.root.after(100, self.tick)
+
+    def card_for(self, tid):
+        return next((c for c in self.cards if c.data["id"] == tid), None)
+
+    def toggle_mini(self, tid, pos=None):
+        if tid in self.minis:
+            self.minis[tid].close()
+            return
+        size = int(self.cfg.get("mini_size", 190))
+        x, y = pos or (self.root.winfo_screenwidth() - size - 40, 60 + 30 * len(self.minis))
+        self.minis[tid] = Mini(self, tid, x, y)
 
     def save(self):
         save_config(self.cfg)
@@ -493,6 +595,8 @@ class App:
     def delete_timer(self, tid):
         self.cfg["timers"] = [t for t in self.cfg["timers"] if t["id"] != tid]
         self.stop_alert(tid)
+        if tid in self.minis:
+            self.minis[tid].close()
         self.save()
         self.build()
 
@@ -500,7 +604,12 @@ class App:
         self.cfg["theme"] = "dark" if self.cfg["theme"] == "light" else "light"
         self.th = THEMES[self.cfg["theme"]]
         self.save()
+        keep = [(t, m.winfo_x(), m.winfo_y()) for t, m in self.minis.items()]
+        for m in list(self.minis.values()):
+            m.close()
         self.build()
+        for t, x, y in keep:
+            self.toggle_mini(t, (x, y))
 
     def toggle_pin(self):
         self.cfg["topmost"] = not self.cfg["topmost"]
