@@ -684,6 +684,7 @@ class Mini(tk.Toplevel):
 
         bottom = tk.Frame(body, bg=th["card"])
         bottom.pack(fill="x", side="bottom")
+        icon_label(bottom, "⤢", self.app.show_main, th, size=13).pack(side="left", padx=2)  # פתיחת האפליקציה
         self.play = icon_label(bottom, "▶", self.toggle, th, size=14)
         self.play.pack(side="left", expand=True)
         grip = tk.Label(bottom, text="◢", bg=th["card"], fg=th["muted"], cursor="sizing", font=(FONT, 10))
@@ -840,6 +841,14 @@ class App:
         for m in list(self.minis.values()):
             m.update_view()
         self.root.after(100, self.tick)
+
+    def show_main(self):
+        """מחזיר את החלון הראשי (גם אם היה ממוזער) ומביא אותו לקדמת המסך."""
+        self.root.deiconify()
+        self.root.lift()
+        self.root.attributes("-topmost", True)
+        self.root.after(200, lambda: self.root.attributes("-topmost", self.cfg["topmost"]))
+        self.root.focus_force()
 
     def card_for(self, tid):
         return next((c for c in self.cards if c.data["id"] == tid), None)
