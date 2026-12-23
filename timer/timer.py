@@ -26,7 +26,8 @@ THEMES = {
 }
 QUICK = [("דקה", 60), ("5 דק׳", 300), ("10 דק׳", 600), ("15 דק׳", 900), ("30 דק׳", 1800), ("שעה", 3600)]
 
-DEFAULT_FINISH = {"popup": True, "sound": False, "sound_preset": "", "sound_file": "", "open": False, "open_path": ""}
+DEFAULT_FINISH = {"popup": True, "sound": False, "sound_preset": "", "sound_file": "", "open": False, "open_path": "",
+                  "repeat": False, "snooze": False, "snooze_min": 5}
 
 
 def new_timer(name="טיימר", duration=900):
@@ -249,7 +250,21 @@ class EditDialog(Dialog):
                            activeforeground=th["fg"], highlightthickness=0, font=(FONT, 10)).pack(side="right")
         FlatButton(sounds, "▶", self.preview, th, size=9, padx=8, pady=2).pack(side="left")
         self._picker(self.sound_file, [("קובצי שמע", "*.wav *.mp3 *.ogg *.m4a"), ("הכל", "*.*")],
-                     "קובץ משלי", self.sound)
+                     "", self.sound)
+        self.repeat = tk.BooleanVar(value=of.get("repeat", False))
+        self.snooze = tk.BooleanVar(value=of.get("snooze", False))
+        self.snooze_min = tk.StringVar(value=str(of.get("snooze_min", 5)))
+        extra = tk.Frame(self, bg=th["bg"])
+        extra.pack(fill="x", padx=20, pady=4)
+        check = dict(bg=th["bg"], fg=th["fg"], selectcolor=th["input"], activebackground=th["bg"],
+                     activeforeground=th["fg"], highlightthickness=0, font=(FONT, 11))
+        tk.Checkbutton(extra, text="צליל חוזר עד לסגירה", variable=self.repeat,
+                       command=lambda: self.repeat.get() and self.sound.set(True), **check).pack(side="right")
+        tk.Label(extra, text="דקות", bg=th["bg"], fg=th["fg"], font=(FONT, 10)).pack(side="left")
+        tk.Spinbox(extra, from_=1, to=120, textvariable=self.snooze_min, width=4, justify="center",
+                   bg=th["input"], fg=th["fg"], buttonbackground=th["btn"],
+                   insertbackground=th["fg"]).pack(side="left", padx=4)
+        tk.Checkbutton(extra, text="נודניק", variable=self.snooze, **check).pack(side="left")
         self._check("פתיחת תוכנה או קובץ", self.open)
         self._picker(self.open_path, [("הכל", "*.*")], "בחר תוכנה או קובץ לפתיחה", self.open)
 
@@ -276,7 +291,8 @@ class EditDialog(Dialog):
         tk.Entry(row, textvariable=var, width=30, relief="flat", bg=self.th["input"], fg=self.th["fg"],
                  insertbackground=self.th["fg"], highlightthickness=1, highlightbackground=self.th["line"]).pack(
             side="left", fill="x", expand=True, ipady=3)
-        tk.Label(self, text=hint, bg=self.th["bg"], fg=self.th["muted"], font=(FONT, 8)).pack(anchor="e", padx=34)
+        if hint:
+            tk.Label(self, text=hint, bg=self.th["bg"], fg=self.th["muted"], font=(FONT, 8)).pack(anchor="e", padx=34)
 
     def _browse(self, var, types, flag):
         p = filedialog.askopenfilename(parent=self, filetypes=types)
@@ -294,7 +310,7 @@ class EditDialog(Dialog):
         self.app.play_sound(self.collect())
 
     def destroy(self):
-        self.app.stop_sound()
+        self.app.resume_sound()  # עוצר תצוגה מקדימה, וממשיך צלצול פעיל אם יש
         super().destroy()
 
     def set_quick(self, secs):
@@ -302,9 +318,16 @@ class EditDialog(Dialog):
         m, s = divmod(rem, 60)
         self.h.set(h); self.m.set(m); self.s.set(s)
 
+    def minutes(self):
+        try:
+            return max(1, min(120, int(self.snooze_min.get())))
+        except ValueError:
+            return 5
+
     def collect(self):
         return {"popup": self.popup.get(), "sound": self.sound.get(), "sound_preset": self.preset.get(), "sound_file": self.sound_file.get().strip(),
-                "open": self.open.get(), "open_path": self.open_path.get().strip()}
+                "open": self.open.get(), "open_path": self.open_path.get().strip(), "repeat": self.repeat.get(),
+                "snooze": self.snooze.get(), "snooze_min": self.minutes()}
 
     def save(self):
         total = self.h.get() * 3600 + self.m.get() * 60 + self.s.get()
@@ -331,6 +354,7 @@ class Card(tk.Frame):
         self.remaining = float(data["duration"])
         self.running = False
         self.end_at = 0.0
+        self.snoozed = False
         z = app.cfg["zoom"]
         self.cw, self.ch = int(250 * z), int(190 * z)
 
@@ -369,14 +393,23 @@ class Card(tk.Frame):
         else:
             if self.remaining <= 0:
                 self.remaining = float(self.data["duration"])
+                self.snoozed = False
+            self.app.stop_alert(self.data["id"])
             self.end_at = time.monotonic() + self.remaining
             self.running = True
         self.refresh()
 
     def reset(self):
         self.running = False
+        self.snoozed = False
         self.remaining = float(self.data["duration"])
         self.app.stop_alert(self.data["id"])
+        self.refresh()
+
+    def snooze(self, minutes):
+        self.remaining = minutes * 60.0
+        self.end_at = time.monotonic() + self.remaining
+        self.running = self.snoozed = True
         self.refresh()
 
     def refresh(self):
@@ -391,7 +424,10 @@ class Card(tk.Frame):
                 self.remaining = 0.0
                 self.running = False
                 self.refresh()
-                self.app.finish_actions(self.data["on_finish"], self.data["name"], self.data["id"])
+                of = self.data["on_finish"]
+                if self.snoozed:  # אחרי נודניק לא פותחים שוב את התוכנה/הקובץ
+                    of = {**of, "open": False}
+                self.app.finish_actions(of, self.data["name"], self.data["id"])
                 return
         if self.running or self.remaining <= 0:
             self.draw()
@@ -536,6 +572,7 @@ class App:
         self.root.minsize(300, 300)
         self.root.attributes("-topmost", self.cfg["topmost"])
         self.alerts = {}
+        self.ringing = {}  # צלילים חוזרים פעילים
         self.minis = {}
         self.cards = []
         self.th = THEMES[self.cfg["theme"]]
@@ -547,7 +584,7 @@ class App:
 
     # ---------- בניית ממשק ----------
     def build(self):
-        old = {c.data["id"]: (c.remaining, c.running, c.end_at) for c in self.cards}
+        old = {c.data["id"]: (c.remaining, c.running, c.end_at, c.snoozed) for c in self.cards}
         for w in self.root.winfo_children():
             if not isinstance(w, tk.Toplevel):
                 w.destroy()
@@ -584,7 +621,7 @@ class App:
         for data in self.cfg["timers"]:
             card = Card(self, data)
             if data["id"] in old:
-                card.remaining, card.running, card.end_at = old[data["id"]]
+                card.remaining, card.running, card.end_at, card.snoozed = old[data["id"]]
                 card.refresh()
             self.cards.append(card)
         self.layout()
@@ -683,16 +720,19 @@ class App:
 
     # ---------- סיום ----------
     def finish_actions(self, of, name, tid="test"):
+        repeat = of["sound"] and of.get("repeat")
+        if repeat:
+            self.ringing[tid] = of
         if of["sound"]:
-            self.play_sound(of)
+            self.play_sound(of, loop=repeat)
         if of["open"] and of["open_path"]:
             open_external(of["open_path"])
-        if of["popup"]:
-            self.show_alert(name, tid)
-        if not (of["popup"] or of["sound"] or of["open"]):
+        if of["popup"] or repeat or of.get("snooze"):  # צריך חלון כדי לעצור או לדחות
+            self.show_alert(name, tid, of)
+        if not (of["popup"] or of["sound"] or of["open"] or of.get("snooze")):
             self.root.bell()
 
-    def play_sound(self, of):
+    def play_sound(self, of, loop=False):
         try:
             preset = of.get("sound_preset") or "calm"
             path = of.get("sound_file") if preset == "file" else ""
@@ -701,7 +741,8 @@ class App:
             if sys.platform.startswith("win"):
                 import winsound
                 if path.lower().endswith(".wav"):
-                    winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC)
+                    flags = winsound.SND_FILENAME | winsound.SND_ASYNC
+                    winsound.PlaySound(path, flags | (winsound.SND_LOOP if loop else 0))
                     return
             open_external(path)
         except Exception:
@@ -712,7 +753,12 @@ class App:
             import winsound
             winsound.PlaySound(None, 0)
 
-    def show_alert(self, name, tid):
+    def resume_sound(self):
+        self.stop_sound()
+        if self.ringing:
+            self.play_sound(list(self.ringing.values())[-1], loop=True)
+
+    def show_alert(self, name, tid, of):
         old = self.alerts.get(tid)
         if old and old.winfo_exists():
             return
@@ -720,13 +766,22 @@ class App:
         self.alerts[tid] = a
         a.title("הזמן נגמר")
         a.attributes("-topmost", True)
-        a.geometry("380x210")
+        a.geometry("380x230")
         a.lbl = tk.Label(a, text=f"{name}\nהזמן נגמר!", fg="white", font=(FONT, 22, "bold"))
         a.lbl.pack(expand=True, fill="both")
-        a.btn = FlatButton(a, "סגור", lambda: self.stop_alert(tid), self.th, size=13, padx=30)
-        a.btn.pack(pady=(0, 18))
+        row = tk.Frame(a)
+        row.pack(pady=(0, 18))
+        a.row = row
+        FlatButton(row, "סגור", lambda: self.stop_alert(tid), self.th, size=13, padx=30).pack(side="right", padx=6)
+        if of.get("snooze"):
+            mins = of.get("snooze_min", 5)
+            FlatButton(row, f"נודניק ({mins} דק׳)", lambda: self.snooze(tid, mins), self.th, primary=True,
+                       size=13).pack(side="right", padx=6)
         a.protocol("WM_DELETE_WINDOW", lambda: self.stop_alert(tid))
         a.lift(); a.focus_force()
+        if a.grab_current():  # חלון עריכה פתוח תופס את הקלט - מעבירים לחלון ההתראה
+            a.prev_grab = a.grab_current()
+            a.grab_set()
         self.flash(a, True)
 
     def flash(self, a, on):
@@ -734,18 +789,32 @@ class App:
             return
         col = "#c42b1c" if on else "#ffb900"
         a.configure(bg=col)
+        a.row.configure(bg=col)
         a.lbl.configure(bg=col, fg="white" if on else "#222222")
         a.after(450, lambda: self.flash(a, not on))
 
+    def snooze(self, tid, minutes):
+        self.stop_alert(tid)
+        card = self.card_for(tid)
+        if card:
+            card.snooze(minutes)
+
     def stop_alert(self, tid):
+        was_ringing = self.ringing.pop(tid, None) is not None
         a = self.alerts.pop(tid, None)
         if a and a.winfo_exists():
+            prev = getattr(a, "prev_grab", None)
             a.destroy()
-            self.stop_sound()
+            if prev and prev.winfo_exists():
+                prev.grab_set()
+            was_ringing = True
+        if was_ringing:
+            self.resume_sound()
 
     def close(self):
         self.cfg["geometry"] = self.root.geometry().split("+")[0]
         self.save()
+        self.stop_sound()
         self.root.destroy()
 
     def run(self):
