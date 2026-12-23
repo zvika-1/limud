@@ -849,6 +849,7 @@ class App:
         self.root.attributes("-topmost", True)
         self.root.after(200, lambda: self.root.attributes("-topmost", self.cfg["topmost"]))
         self.root.focus_force()
+        self.root.after(250, lambda: [m.lift() for m in self.minis.values()])  # הריבוע נשאר מעל
 
     def card_for(self, tid):
         return next((c for c in self.cards if c.data["id"] == tid), None)
