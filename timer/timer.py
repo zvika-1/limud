@@ -4,9 +4,11 @@ import array
 import json
 import math
 import os
+import random
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import tkinter as tk
 import uuid
@@ -48,6 +50,8 @@ def load_config():
         t["on_finish"] = {**DEFAULT_FINISH, **t.get("on_finish", {})}
         if not t["on_finish"]["sound_preset"]:
             t["on_finish"]["sound_preset"] = "file" if t["on_finish"]["sound_file"] else "calm"
+        if t["on_finish"]["sound_preset"] not in (*SOUNDS, "file"):
+            t["on_finish"]["sound_preset"] = "calm"
         t.setdefault("mode", "digital")
         t.setdefault("id", uuid.uuid4().hex)
     return cfg
@@ -73,36 +77,208 @@ def open_external(path):
         messagebox.showerror("שגיאה", f"לא ניתן לפתוח:\n{path}\n{e}")
 
 
-# צלילים מובנים: (שם להצגה, רשימת תווים (תדר בהרץ, משך בשניות), דעיכה)
-SOUNDS = {
-    "calm": ("רגוע", [(523, .6), (659, .6), (784, 1.4)], 3.0),
-    "medium": ("בינוני", [(880, .25), (0, .1), (880, .25), (0, .5)] * 3, 1.0),
-    "nervous": ("עצבני", [(1800, .09), (0, .05), (1400, .09), (0, .05)] * 12, 0.0),
-    "festive": ("חגיגי", [(523, .15), (659, .15), (784, .15), (1047, .35), (784, .15), (1047, .8)], 1.5),
+# ---------- מוזיקה מובנית (נוצרת בקוד, בלי קבצים חיצוניים) ----------
+RATE = 22050
+TRACK_SECONDS = 30
+MUSIC_VERSION = 2
+
+# כלי נגינה: (הרמוניות, התקפה, דעיכה, שחרור, ויברטו)
+INSTRUMENTS = {
+    "bell": ([1, .35, .12], .005, 2.2, .15, 0),
+    "pad": ([1, .3, .15], .25, .15, .4, 0),
+    "flute": ([1, .18, .05], .06, .4, .08, .004),
+    "clarinet": ([1, 0, .45, 0, .22, 0, .1], .03, .3, .05, .006),
+    "oud": ([1, .7, .45, .3, .18, .1], .004, 3.5, .05, .003),
+    "sitar": ([.6, .8, .7, .5, .55, .35, .3, .25, .2, .15], .004, 2.2, .1, .007),
+    "drone": ([1, .5, .35, .25, .15], .5, 0, .5, 0),
+    "strings": ([1, .5, .33, .25, .2, .16], .03, 1.0, .05, .005),
+    "organ": ([1, .5, .25, .12], .01, 1.5, .03, 0),
+    "bass": ([1, .45, .15], .008, 2.0, .05, 0),
+    "square": ([1, 0, .33, 0, .2, 0, .14, 0, .11], .003, 1.0, .02, 0),
 }
+
+# כל קטע: קצב (BPM) ורשימת ערוצים (כלי, עוצמה, תווים). תו = שם:אורך-בפעמות, "-" = שקט, "+" = אקורד.
+# תופים: (סוג, תבנית של תיבה אחת).
+SOUNDS = {
+    "calm": ("רגועה", 72, [
+        ("bell", .5, "E5:2 G5 E5 | D5:2 B4:2 | C5:2 E5 C5 | A4:2 C5:2"),
+        ("bell", .25, "C4:.5 E4:.5 G4:.5 E4:.5 C4:.5 E4:.5 G4:.5 E4:.5 B3:.5 D4:.5 G4:.5 D4:.5 B3:.5 D4:.5 G4:.5 D4:.5 "
+                      "A3:.5 C4:.5 E4:.5 C4:.5 A3:.5 C4:.5 E4:.5 C4:.5 F3:.5 A3:.5 C4:.5 A3:.5 F3:.5 A3:.5 C4:.5 A3:.5"),
+        ("pad", .25, "C3+G3:4 G2+D3:4 A2+E3:4 F2+C3:4"),
+    ], []),
+    "nervous": ("עצבנית", 152, [
+        ("strings", .45, "D5:.5 D5:.5 F5:.5 D5:.5 A5 G#5 | D5:.5 D5:.5 F5:.5 D5:.5 Bb5 A5 | "
+                         "E5:.5 E5:.5 G5:.5 E5:.5 C6 B5 | C#6:.5 Bb5:.5 G5:.5 E5:.5 C#5:2"),
+        ("strings", .22, "D4:.5 A4:.5 D4:.5 A4:.5 D4:.5 A4:.5 D4:.5 A4:.5 D4:.5 Bb4:.5 D4:.5 Bb4:.5 D4:.5 Bb4:.5 D4:.5 Bb4:.5 "
+                         "E4:.5 C5:.5 E4:.5 C5:.5 E4:.5 C5:.5 E4:.5 C5:.5 C#4:.5 A4:.5 C#4:.5 A4:.5 C#4:.5 A4:.5 C#4:.5 A4:.5"),
+        ("bass", .5, "D2 D2 D2 D2 Bb1 Bb1 Bb1 Bb1 C2 C2 C2 C2 A1 A1 A1 A1"),
+    ], [("kick", "x.x.x.x."), ("hat", "xxxxxxxx"), ("snare", "..x...x.")]),
+    "hasidic": ("חסידית", 132, [
+        ("clarinet", .5, "E5:.5 E5:.5 F5:.5 G#5:.5 A5 G#5:.5 F5:.5 | E5 G#5:.5 F5:.5 E5:2 | "
+                         "F5:.5 F5:.5 G#5:.5 A5:.5 B5 A5:.5 G#5:.5 | A5:.5 G#5:.5 F5:.5 G#5:.5 E5:2 | "
+                         "A5 A5:.5 B5:.5 C6 B5:.5 A5:.5 | G#5 A5:.5 G#5:.5 F5:2 | "
+                         "D5:.5 F5:.5 A5:.5 F5:.5 G#5:.5 F5:.5 E5:.5 D5:.5 | E5 G#5 E5:2"),
+        ("bass", .5, "E2 B2 E2 B2 E2 B2 E2 B2 F2 C3 F2 C3 E2 B2 E2 B2 A2 E3 A2 E3 D2 A2 D2 A2 D2 A2 D2 A2 E2 B2 E2 B2"),
+        ("organ", .16, ("-:.5 E4+G#4+B4:.5 " * 8) + ("-:.5 F4+A4+C5:.5 " * 4) + ("-:.5 E4+G#4+B4:.5 " * 4)
+                       + ("-:.5 E4+A4+C5:.5 " * 4) + ("-:.5 D4+F4+A4:.5 " * 8) + ("-:.5 E4+G#4+B4:.5 " * 4)),
+    ], [("kick", "x...x..."), ("snare", "..x...x."), ("hat", ".x.x.x.x")]),
+    "stoner": ("סטלנית", 76, [
+        ("flute", .35, "-:1 E5:1.5 D5:.5 C5 | D5:2 -:2 | -:1 C5 D5:.5 E5:1.5 | D5:.5 B4:1.5 -:2"),
+        ("organ", .22, ("-:.5 A3+C4+E4:.5 " * 4) + ("-:.5 G3+B3+D4:.5 " * 4)
+                       + ("-:.5 F3+A3+C4:.5 " * 4) + ("-:.5 G3+B3+D4:.5 " * 4)),
+        ("bass", .75, "A1:1.5 A1:.5 -:.5 C2:.5 E2 G1:1.5 G1:.5 -:.5 B1:.5 D2 "
+                      "F1:1.5 F1:.5 -:.5 A1:.5 C2 G1:1.5 G1:.5 D2 B1"),
+    ], [("kick", "....x..."), ("snare", "....x..."), ("hat", "x.x.x.x.")]),
+    "arabic": ("ערבית", 96, [
+        ("oud", .6, "D4:.5 Eb4:.5 F#4:.5 G4:.5 A4:1.5 Bb4:.5 | A4:.5 G4:.5 F#4:.5 G4:.5 A4:2 | "
+                    "D5:.5 C5:.5 Bb4:.5 A4:.5 Bb4:.5 A4:.5 G4:.5 F#4:.5 | G4:.5 F#4:.5 Eb4:.5 F#4:.5 D4:2 | "
+                    "A4:.25 Bb4:.25 A4:.5 D5 C5:.5 D5:.5 Eb5:.5 D5:.5 | C5:.5 Bb4:.5 A4 Bb4:.25 A4:.25 G4:.5 A4 | "
+                    "G4:.5 A4:.5 Bb4:.5 G4:.5 F#4:.5 G4:.5 A4:.5 F#4:.5 | Eb4:.5 F#4:.5 Eb4:.5 D4:.5 D4:2"),
+        ("drone", .18, "D2+A2:16 D2+A2:16"),
+    ], [("dum", "x...x..."), ("tek", ".x.x..x.")]),
+    "indian": ("הודית", 84, [
+        ("sitar", .5, "C4:.5 D4:.5 E4 G4 A4:.5 G4:.5 | E4:.5 G4:.5 A4:.5 C5:.5 D5:2 | "
+                      "E5 D5:.5 C5:.5 A4:.5 C5:.5 D5:.5 C5:.5 | A4 G4:.5 E4:.5 G4:2 | "
+                      "G4:.25 A4:.25 C5:.5 A4:.5 G4:.5 E4:.5 D4:.5 E4 | G4:.5 E4:.5 D4:.5 E4:.5 D4:.5 C4:.5 A3 | "
+                      "C4:.25 D4:.25 E4:.25 G4:.25 A4:.25 C5:.25 D5:.25 E5:.25 D5 C5 | A4:.5 G4:.5 E4:.5 D4:.5 C4:2"),
+        ("drone", .28, "C3+G3:16 C3+G3:16"),
+    ], [("dum", "x..x..x."), ("tek", ".xx..x.x")]),
+    "classical": ("קלאסית", 112, [
+        ("flute", .5, "E5 E5 F5 G5 | G5 F5 E5 D5 | C5 C5 D5 E5 | E5:1.5 D5:.5 D5:2 | "
+                      "E5 E5 F5 G5 | G5 F5 E5 D5 | C5 C5 D5 E5 | D5:1.5 C5:.5 C5:2"),
+        ("strings", .2, "C4+E4:4 G3+D4:4 C4+E4:4 G3+B3:4 C4+E4:4 G3+D4:4 C4+E4:4 G3+B3:2 C4+E4:2"),
+        ("bass", .4, "C3:2 G2:2 G2:2 D3:2 C3:2 G2:2 G2:4 C3:2 G2:2 G2:2 D3:2 C3:2 G2:2 G2:2 C3:2"),
+    ], []),
+    "retro": ("משחק מחשב רטרו", 140, [
+        ("square", .28, "C5:.5 E5:.5 G5:.5 C6:.5 B5 G5 | A5:.5 F5:.5 A5:.5 C6:.5 G5:2 | "
+                        "F5:.5 A5:.5 F5:.5 D5:.5 E5:.5 G5:.5 E5:.5 C5:.5 | D5:.5 E5:.5 F5:.5 D5:.5 G5 -"),
+        ("bass", .55, ("C2:.5 C3:.5 " * 4) + ("F2:.5 F3:.5 " * 2) + ("C2:.5 C3:.5 " * 2)
+                      + ("D2:.5 D3:.5 " * 2) + ("C2:.5 C3:.5 " * 2) + ("G1:.5 G2:.5 " * 4)),
+    ], [("kick", "x...x..."), ("snare", "..x...x."), ("hat", "x.x.x.x.")]),
+    "bossa": ("בוסה נובה", 120, [
+        ("flute", .4, "F5:1.5 E5:.5 D5 A4 | B4:1.5 D5:.5 F5:2 | E5:1.5 D5:.5 C5 G4 | B4:3 - | "
+                      "A5:1.5 G5:.5 F5 D5 | G5:1.5 F5:.5 D5:2 | E5 G5 B4 D5 | C5:3 -"),
+        ("organ", .18, ("D4+F4+A4+C5:1.5 D4+F4+A4+C5:1 -:.5 D4+F4+A4+C5:1 "
+                        "F4+G4+B4+D5:1.5 F4+G4+B4+D5:1 -:.5 F4+G4+B4+D5:1 "
+                        + "E4+G4+B4+C5:1.5 E4+G4+B4+C5:1 -:.5 E4+G4+B4+C5:1 " * 2) * 2),
+        ("bass", .6, ("D2:1.5 D2:.5 A2:1.5 A2:.5 G1:1.5 G1:.5 D2:1.5 D2:.5 "
+                      + "C2:1.5 C2:.5 G2:1.5 G2:.5 " * 2) * 2),
+    ], [("hat", "xxxxxxxx"), ("tek", "x..x..x.")]),
+}
+
+_NOTES = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
+
+
+def note_freq(name):
+    semi = _NOTES[name[0]] + name.count("#") - name[1:].count("b")
+    midi = (int(name[-1]) + 1) * 12 + semi
+    return 440.0 * 2 ** ((midi - 69) / 12)
+
+
+def parse_notes(text):
+    for token in text.split():
+        if token == "|":
+            continue
+        names, _, length = token.partition(":")
+        yield ([] if names == "-" else [note_freq(n) for n in names.split("+")]), float(length or 1)
+
+
+def synth_note(inst, freq, dur):
+    harmonics, attack, decay, release, vibrato = INSTRUMENTS[inst]
+    size = 2048
+    table = [sum(a * math.sin(2 * math.pi * (k + 1) * i / size) for k, a in enumerate(harmonics)) for i in range(size)]
+    norm = max(abs(v) for v in table)
+    n = int(RATE * (dur + release))
+    att, rel = max(1, int(RATE * attack)), max(1, int(RATE * release))
+    step = freq * size / RATE
+    fall = math.exp(-decay / RATE)
+    out, level, phase = [0.0] * n, 1.0 / norm, 0.0
+    for i in range(n):
+        env = level
+        if i < att:
+            env *= i / att
+        if i > n - rel:
+            env *= (n - i) / rel
+        out[i] = table[int(phase) % size] * env
+        level *= fall
+        phase += step * (1 + vibrato * math.sin(2 * math.pi * 5.5 * i / RATE)) if vibrato else step
+    return out
+
+
+def synth_drum(kind):
+    rnd = random.Random(kind)
+    dur = {"kick": .22, "snare": .16, "hat": .04, "dum": .28, "tek": .07}[kind]
+    n = int(RATE * dur)
+    out, phase = [0.0] * n, 0.0
+    for i in range(n):
+        t = i / RATE
+        noise = rnd.uniform(-1, 1)
+        if kind in ("kick", "dum"):
+            phase += 2 * math.pi * ((50 if kind == "kick" else 80) + 90 * math.exp(-t * 30)) / RATE
+            v = .8 * math.sin(phase) * math.exp(-t * 14)
+        elif kind == "snare":
+            v = .35 * noise * math.exp(-t * 28)
+        elif kind == "hat":
+            v = .12 * noise * math.exp(-t * 90)
+        else:  # tek
+            v = (.22 * noise + .3 * math.sin(2 * math.pi * 420 * t)) * math.exp(-t * 60)
+        out[i] = v * min(1.0, i / 30, (n - i) / 60)
+    return out
+
+
+def render_track(key):
+    """מנגן לולאה אחת, וחוזר עליה עד חצי דקה."""
+    _, bpm, voices, drums = SOUNDS[key]
+    beat = 60.0 / bpm
+    total_beats = max(sum(d for _, d in parse_notes(v[2])) for v in voices)
+    length = int(total_beats * beat * RATE)
+    mix = [0.0] * length
+
+    def add(samples, start, volume):
+        for i, v in enumerate(samples, start):
+            mix[i % length] += v * volume  # הזנב של הצליל ממשיך לתחילת הלולאה
+
+    cache = {}
+    for inst, volume, text in voices:
+        pos = 0.0
+        for freqs, dur in parse_notes(text):
+            for f in freqs:
+                k = (inst, f, dur)
+                if k not in cache:
+                    cache[k] = synth_note(inst, f, dur * beat)
+                add(cache[k], int(pos * beat * RATE), volume / math.sqrt(len(freqs)))
+            pos += dur
+    for kind, pattern in drums:
+        hit = synth_drum(kind)
+        for step in range(int(total_beats * 2)):  # שמיניות
+            if pattern[step % len(pattern)] == "x":
+                add(hit, int(step / 2 * beat * RATE), .8)
+
+    total = TRACK_SECONDS * RATE
+    gain = 26000 / max(abs(v) for v in mix)
+    loop = array.array("h", (int(v * gain) for v in mix))
+    data = (loop * (total // length + 1))[:total]
+    fade = int(1.5 * RATE)
+    for i in range(fade):
+        data[total - fade + i] = int(data[total - fade + i] * (1 - i / fade))
+    return data
 
 
 def sound_path(key):
-    """מייצר קובץ WAV לצליל מובנה (אין צורך בקבצים חיצוניים)."""
-    _, notes, decay = SOUNDS[key]
     folder = os.path.join(tempfile.gettempdir(), "simple_timer_sounds")
     os.makedirs(folder, exist_ok=True)
-    path = os.path.join(folder, f"{key}.wav")
-    rate = 22050
-    data = array.array("h")
-    for freq, dur in notes:
-        n = int(rate * dur)
-        for i in range(n):
-            env = min(1.0, i / 200, (n - i) / 200) * math.exp(-decay * i / rate)
-            v = math.sin(2 * math.pi * freq * i / rate) if freq else 0.0
-            data.append(int(22000 * env * v))
-    if sys.byteorder == "big":
-        data.byteswap()
-    with wave.open(path, "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(rate)
-        w.writeframes(data.tobytes())
+    path = os.path.join(folder, f"{key}-{MUSIC_VERSION}.wav")
+    if not os.path.exists(path):
+        data = render_track(key)
+        if sys.byteorder == "big":
+            data.byteswap()
+        tmp = f"{path}.{threading.get_ident()}.tmp"
+        with wave.open(tmp, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(RATE)
+            w.writeframes(data.tobytes())
+        os.replace(tmp, path)
     return path
 
 
@@ -243,12 +419,20 @@ class EditDialog(Dialog):
         self._check("השמעת צליל", self.sound)
         self.preset = tk.StringVar(value=of.get("sound_preset") or ("file" if of["sound_file"] else "calm"))
         sounds = tk.Frame(self, bg=th["bg"])
-        sounds.pack(fill="x", padx=34)
-        for key, label in [(k, v[0]) for k, v in SOUNDS.items()] + [("file", "קובץ משלי")]:
-            tk.Radiobutton(sounds, text=label, value=key, variable=self.preset, command=self.pick_preset,
-                           bg=th["bg"], fg=th["fg"], selectcolor=th["input"], activebackground=th["bg"],
-                           activeforeground=th["fg"], highlightthickness=0, font=(FONT, 10)).pack(side="right")
-        FlatButton(sounds, "▶", self.preview, th, size=9, padx=8, pady=2).pack(side="left")
+        sounds.pack(fill="x", padx=34, pady=2)
+        labels = {**{k: v[0] for k, v in SOUNDS.items()}, "file": "קובץ משלי"}
+        tk.Label(sounds, text="מוזיקה:", bg=th["bg"], fg=th["fg"], font=(FONT, 10)).pack(side="right")
+        pick = tk.Menubutton(sounds, text=labels[self.preset.get()] + "  ▾", bg=th["btn"], fg=th["fg"],
+                             activebackground=th["btn_hover"], activeforeground=th["fg"], relief="flat",
+                             font=(FONT, 10), width=18, cursor="hand2")
+        menu = tk.Menu(pick, tearoff=False, bg=th["input"], fg=th["fg"], font=(FONT, 10))
+        for key, label in labels.items():
+            menu.add_radiobutton(label=label, value=key, variable=self.preset, command=self.pick_preset)
+        pick.config(menu=menu)
+        self.preset.trace_add("write", lambda *a: pick.config(text=labels[self.preset.get()] + "  ▾"))
+        pick.pack(side="right", padx=6)
+        FlatButton(sounds, "▶", self.preview, th, size=9, padx=8, pady=2).pack(side="right", padx=2)
+        FlatButton(sounds, "■", self.app.stop_sound, th, size=9, padx=8, pady=2).pack(side="right", padx=2)
         self._picker(self.sound_file, [("קובצי שמע", "*.wav *.mp3 *.ogg *.m4a"), ("הכל", "*.*")],
                      "", self.sound)
         self.repeat = tk.BooleanVar(value=of.get("repeat", False))
@@ -577,6 +761,7 @@ class App:
         self.cards = []
         self.th = THEMES[self.cfg["theme"]]
         self.build()
+        self.prepare_sounds()
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         self.root.bind("<Configure>", self.on_configure)
         self.root.bind("<Control-n>", lambda e: self.add_timer())
@@ -676,7 +861,12 @@ class App:
     def edit_timer(self, data):
         EditDialog(self, data)
 
+    def prepare_sounds(self):
+        keys = {t["on_finish"]["sound_preset"] for t in self.cfg["timers"] if t["on_finish"]["sound"]}
+        threading.Thread(target=lambda: [sound_path(k) for k in keys if k in SOUNDS], daemon=True).start()
+
     def timer_saved(self, data, is_new):
+        self.root.after(200, self.prepare_sounds)
         if is_new:
             self.cfg["timers"].append(data)
             self.save()
