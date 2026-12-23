@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """טיימרים - רשימת טיימרים עם ספירה לאחור, תצוגה דיגיטלית/אנלוגית ופעולות בסיום."""
+import array
 import json
 import math
 import os
 import subprocess
 import sys
+import tempfile
 import time
 import tkinter as tk
 import uuid
+import wave
 from tkinter import filedialog, messagebox
 
 CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".simple_timer.json")
@@ -23,12 +26,12 @@ THEMES = {
 }
 QUICK = [("דקה", 60), ("5 דק׳", 300), ("10 דק׳", 600), ("15 דק׳", 900), ("30 דק׳", 1800), ("שעה", 3600)]
 
-DEFAULT_FINISH = {"popup": True, "sound": False, "sound_file": "", "open": False, "open_path": ""}
+DEFAULT_FINISH = {"popup": True, "sound": False, "sound_preset": "", "sound_file": "", "open": False, "open_path": ""}
 
 
 def new_timer(name="טיימר", duration=900):
     return {"id": uuid.uuid4().hex, "name": name, "duration": duration, "mode": "digital",
-            "on_finish": dict(DEFAULT_FINISH)}
+            "on_finish": {**DEFAULT_FINISH, "sound_preset": "calm"}}
 
 
 def load_config():
@@ -42,6 +45,8 @@ def load_config():
         cfg["timers"] = [new_timer("תרגיל מה\"ט", 900)]
     for t in cfg["timers"]:
         t["on_finish"] = {**DEFAULT_FINISH, **t.get("on_finish", {})}
+        if not t["on_finish"]["sound_preset"]:
+            t["on_finish"]["sound_preset"] = "file" if t["on_finish"]["sound_file"] else "calm"
         t.setdefault("mode", "digital")
         t.setdefault("id", uuid.uuid4().hex)
     return cfg
@@ -65,6 +70,39 @@ def open_external(path):
             subprocess.Popen(["xdg-open", path])
     except Exception as e:  # noqa
         messagebox.showerror("שגיאה", f"לא ניתן לפתוח:\n{path}\n{e}")
+
+
+# צלילים מובנים: (שם להצגה, רשימת תווים (תדר בהרץ, משך בשניות), דעיכה)
+SOUNDS = {
+    "calm": ("רגוע", [(523, .6), (659, .6), (784, 1.4)], 3.0),
+    "medium": ("בינוני", [(880, .25), (0, .1), (880, .25), (0, .5)] * 3, 1.0),
+    "nervous": ("עצבני", [(1800, .09), (0, .05), (1400, .09), (0, .05)] * 12, 0.0),
+    "festive": ("חגיגי", [(523, .15), (659, .15), (784, .15), (1047, .35), (784, .15), (1047, .8)], 1.5),
+}
+
+
+def sound_path(key):
+    """מייצר קובץ WAV לצליל מובנה (אין צורך בקבצים חיצוניים)."""
+    _, notes, decay = SOUNDS[key]
+    folder = os.path.join(tempfile.gettempdir(), "simple_timer_sounds")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, f"{key}.wav")
+    rate = 22050
+    data = array.array("h")
+    for freq, dur in notes:
+        n = int(rate * dur)
+        for i in range(n):
+            env = min(1.0, i / 200, (n - i) / 200) * math.exp(-decay * i / rate)
+            v = math.sin(2 * math.pi * freq * i / rate) if freq else 0.0
+            data.append(int(22000 * env * v))
+    if sys.byteorder == "big":
+        data.byteswap()
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(data.tobytes())
+    return path
 
 
 def fmt(seconds):
@@ -202,8 +240,16 @@ class EditDialog(Dialog):
         self.sound_file, self.open_path = tk.StringVar(value=of["sound_file"]), tk.StringVar(value=of["open_path"])
         self._check("הקפצת חלון מהבהב", self.popup)
         self._check("השמעת צליל", self.sound)
+        self.preset = tk.StringVar(value=of.get("sound_preset") or ("file" if of["sound_file"] else "calm"))
+        sounds = tk.Frame(self, bg=th["bg"])
+        sounds.pack(fill="x", padx=34)
+        for key, label in [(k, v[0]) for k, v in SOUNDS.items()] + [("file", "קובץ משלי")]:
+            tk.Radiobutton(sounds, text=label, value=key, variable=self.preset, command=self.pick_preset,
+                           bg=th["bg"], fg=th["fg"], selectcolor=th["input"], activebackground=th["bg"],
+                           activeforeground=th["fg"], highlightthickness=0, font=(FONT, 10)).pack(side="right")
+        FlatButton(sounds, "▶", self.preview, th, size=9, padx=8, pady=2).pack(side="left")
         self._picker(self.sound_file, [("קובצי שמע", "*.wav *.mp3 *.ogg *.m4a"), ("הכל", "*.*")],
-                     "ריק = צליל ברירת מחדל", self.sound)
+                     "קובץ משלי", self.sound)
         self._check("פתיחת תוכנה או קובץ", self.open)
         self._picker(self.open_path, [("הכל", "*.*")], "בחר תוכנה או קובץ לפתיחה", self.open)
 
@@ -237,6 +283,19 @@ class EditDialog(Dialog):
         if p:
             var.set(p)
             flag.set(True)
+            if var is self.sound_file:
+                self.preset.set("file")
+
+    def pick_preset(self):
+        self.sound.set(True)
+        self.preview()
+
+    def preview(self):
+        self.app.play_sound(self.collect())
+
+    def destroy(self):
+        self.app.stop_sound()
+        super().destroy()
 
     def set_quick(self, secs):
         h, rem = divmod(secs, 3600)
@@ -244,7 +303,7 @@ class EditDialog(Dialog):
         self.h.set(h); self.m.set(m); self.s.set(s)
 
     def collect(self):
-        return {"popup": self.popup.get(), "sound": self.sound.get(), "sound_file": self.sound_file.get().strip(),
+        return {"popup": self.popup.get(), "sound": self.sound.get(), "sound_preset": self.preset.get(), "sound_file": self.sound_file.get().strip(),
                 "open": self.open.get(), "open_path": self.open_path.get().strip()}
 
     def save(self):
@@ -625,7 +684,7 @@ class App:
     # ---------- סיום ----------
     def finish_actions(self, of, name, tid="test"):
         if of["sound"]:
-            self.play_sound(of["sound_file"])
+            self.play_sound(of)
         if of["open"] and of["open_path"]:
             open_external(of["open_path"])
         if of["popup"]:
@@ -633,22 +692,25 @@ class App:
         if not (of["popup"] or of["sound"] or of["open"]):
             self.root.bell()
 
-    def play_sound(self, path):
+    def play_sound(self, of):
         try:
+            preset = of.get("sound_preset") or "calm"
+            path = of.get("sound_file") if preset == "file" else ""
+            if not path:
+                path = sound_path(preset if preset in SOUNDS else "calm")
             if sys.platform.startswith("win"):
                 import winsound
-                if path and path.lower().endswith(".wav"):
+                if path.lower().endswith(".wav"):
                     winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC)
-                elif path:
-                    open_external(path)
-                else:
-                    winsound.PlaySound("SystemExclamation", winsound.SND_ALIAS | winsound.SND_ASYNC)
-            elif path:
-                open_external(path)
-            else:
-                self.root.bell()
+                    return
+            open_external(path)
         except Exception:
             self.root.bell()
+
+    def stop_sound(self):
+        if sys.platform.startswith("win"):
+            import winsound
+            winsound.PlaySound(None, 0)
 
     def show_alert(self, name, tid):
         old = self.alerts.get(tid)
@@ -679,6 +741,7 @@ class App:
         a = self.alerts.pop(tid, None)
         if a and a.winfo_exists():
             a.destroy()
+            self.stop_sound()
 
     def close(self):
         self.cfg["geometry"] = self.root.geometry().split("+")[0]
