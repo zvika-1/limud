@@ -404,9 +404,9 @@ function renderInner() {
     $app.innerHTML = loginView();
     return;
   }
-  const views = { today: todayView, books: booksView, edit: editView, stats: statsView, settings: settingsView };
+  const views = { today: todayView, books: booksView, edit: editView, stats: statsView, settings: settingsView, request: requestView };
   const tab = (id, label, icon) =>
-    `<button class="tab ${state.view === id || (id === 'books' && state.view === 'edit') ? 'active' : ''}" data-act="view" data-view="${id}">
+    `<button class="tab ${state.view === id || (id === 'books' && (state.view === 'edit' || state.view === 'request')) ? 'active' : ''}" data-act="view" data-view="${id}">
       <span class="tab-icon">${icon}</span><span>${label}</span></button>`;
   $app.innerHTML = `
     <header class="topbar">
@@ -641,10 +641,61 @@ function missedSection(tracks) {
 
 // ---------- מסך "הספרים שלי" ----------
 
+// ---------- בקשה להוספת ספר ----------
+
+const REQ_UNITS = ['פרקים', 'דפים', 'עמודים', 'סימנים', 'סעיפים', 'הלכות', 'משניות', 'פסקאות', 'תורות', 'לפי פרשת השבוע', 'אחר'];
+
+function requestView() {
+  if (state.demo) return '<div class="empty"><p>במצב הדגמה אי אפשר לשלוח בקשות.</p></div>';
+  return `<div class="page-head"><h2>בקשה להוספת ספר</h2></div>
+  <form class="form" id="request-form" autocomplete="off">
+    <p class="muted">מלא את הפרטים שאתה יודע. הבקשה תגיע למנהל האפליקציה, והספר יתווסף לרשימה.</p>
+    <label class="field"><span>שם הספר *</span>
+      <input type="text" id="rq-name" required placeholder="למשל: נועם אלימלך"></label>
+    <label class="field"><span>מחבר / הוצאה</span>
+      <input type="text" id="rq-author" placeholder="למשל: רבי אלימלך מליז׳נסק, הוצאת ..."></label>
+    <div class="field-row">
+      <label class="field"><span>איך לחלק את הלימוד?</span>
+        <select id="rq-unit">${REQ_UNITS.map((u) => `<option>${u}</option>`).join('')}</select></label>
+      <label class="field"><span>כמה יש בספר? (אם ידוע)</span>
+        <input type="text" id="rq-count" placeholder="למשל: 120 פרקים, 2 חלקים"></label>
+    </div>
+    <label class="field"><span>קישור לטקסט של הספר (אם יש)</span>
+      <input type="text" id="rq-link" dir="ltr" placeholder="https://he.wikisource.org/..."></label>
+    <label class="field"><span>הערות</span>
+      <textarea id="rq-notes" rows="3" placeholder="כל פרט נוסף: איך לומדים אותו אצלכם, חלקים מיוחדים וכו׳"></textarea></label>
+    <div class="form-actions">
+      <button type="submit" class="btn primary">📩 שליחת הבקשה</button>
+      <button type="button" class="btn" data-act="view" data-view="books">ביטול</button>
+    </div>
+  </form>`;
+}
+
+async function sendBookRequest() {
+  const val = (id) => document.getElementById(id)?.value.trim() || '';
+  const name = val('rq-name');
+  if (!name) return toast('צריך לכתוב את שם הספר');
+  const lines = [
+    `📖 ספר: ${name}`,
+    val('rq-author') && `✍️ מחבר/הוצאה: ${val('rq-author')}`,
+    `📐 חלוקה: ${val('rq-unit')}`,
+    val('rq-count') && `🔢 כמות: ${val('rq-count')}`,
+    val('rq-link') && `🔗 קישור: ${val('rq-link')}`,
+    val('rq-notes') && `📝 הערות: ${val('rq-notes')}`,
+  ].filter(Boolean);
+  await state.fb.sendRequest(state.user, lines.join('\n').slice(0, 1900));
+  toast('הבקשה נשלחה ✓ תודה!');
+  state.view = 'books';
+  render();
+}
+
 function booksView() {
   const tracks = sortedTracks();
   return `<div class="page-head"><h2>הספרים שלי</h2>
-    <button class="btn primary" data-act="add">+ הוספת ספר</button></div>
+    <div class="row">
+      <button class="btn" data-act="request-book">📩 בקשת ספר</button>
+      <button class="btn primary" data-act="add">+ הוספת ספר</button>
+    </div></div>
     ${tracks.length ? '' : '<p class="muted">עוד אין ספרים. לחץ על "הוספת ספר".</p>'}
     <div class="cards">
     ${tracks.map((t) => {
@@ -749,12 +800,8 @@ function editView() {
       </select>
     </label>
 
-    ${d._isNew && !state.demo ? `<details class="request-box">
-      <summary>לא מצאת את הספר ברשימה? בקשת הוספה</summary>
-      <p class="muted small">כתוב איזה ספר, ואיך לחלק אותו (לפי פרקים, סימנים, עמודים וכו'). הבקשה תגיע למנהל האפליקציה.</p>
-      <textarea id="request-text" rows="3" placeholder="למשל: ספר ״נועם אלימלך״ לפי פרשות השבוע"></textarea>
-      <button type="button" class="btn small" data-act="send-request">שליחת הבקשה</button>
-    </details>` : ''}
+    ${d._isNew ? `<p class="muted small">לא מצאת את הספר ברשימה?
+      <button type="button" class="link" data-act="request-book">שלח בקשה להוספת ספר</button></p>` : ''}
 
     ${preset?.pick ? pickView(d, preset) : ''}
 
@@ -1248,7 +1295,7 @@ function membersSection() {
   else if (!rq.list.length) reqBody = '<p class="muted">אין בקשות פתוחות.</p><button class="link" data-act="load-requests">רענון</button>';
   else {
     reqBody = `<div class="members">${[...rq.list].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).map((r) => `<div class="member">
-        <div>${esc(r.text)}</div>
+        <div class="req-text">${esc(r.text)}</div>
         <div class="muted small">${esc(r.name || r.email)} · ${r.createdAt ? r.createdAt.toLocaleDateString('he-IL') : ''}
           · <button class="link" data-act="del-request" data-id="${esc(r.id)}">סמן כטופל (מחיקה)</button></div>
       </div>`).join('')}</div>
@@ -1314,12 +1361,12 @@ $app.addEventListener('click', (e) => {
         .then((list) => { state.members = { list }; render(); })
         .catch((e) => { state.members = { error: e.code === 'permission-denied' ? 'אין הרשאה (צריך לעדכן את חוקי האבטחה ב-Firebase)' : e.message }; render(); });
       break;
-    case 'send-request': {
-      const text = document.getElementById('request-text')?.value.trim();
-      if (!text) { toast('כתוב קודם איזה ספר להוסיף'); break; }
-      safe(async () => { await state.fb.sendRequest(state.user, text); toast('הבקשה נשלחה ✓'); document.getElementById('request-text').value = ''; });
+    case 'request-book':
+      state.draft = null;
+      state.view = 'request';
+      render();
+      window.scrollTo(0, 0);
       break;
-    }
     case 'load-requests':
       state.fb.listRequests()
         .then((list) => { state.requests = { list }; render(); })
@@ -1528,6 +1575,8 @@ $app.addEventListener('submit', (e) => {
   if (e.target.id === 'email-form') {
     const [email, pw] = loginFields();
     safe(() => state.fb.signInEmail(email, pw));
+  } else if (e.target.id === 'request-form') {
+    safe(sendBookRequest);
   } else if (e.target.id === 'password-form') {
     const pw = document.getElementById('new-password').value;
     safe(async () => { await state.fb.setPassword(pw); toast('הסיסמה נשמרה ✓'); render(); });
